@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.test-shots/
+*.log
+
+# 本地密钥与运行配置，绝不提交
+.env
+.env.*
+!.env.example
+API.txt
+api.txt
+*.key
+secrets/
