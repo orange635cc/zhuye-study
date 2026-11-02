@@ -1,33 +1,47 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <title>逐页 · 一次只读一页</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 fill=%22%2311171b%22/%3E%3Ctext x=%2232%22 y=%2243%22 font-size=%2236%22 text-anchor=%22middle%22 fill=%22%23f4f6f2%22 font-family=%22serif%22%3E页%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/style.css">
-</head>
-<body>
-  <div class="paper-grain" aria-hidden="true"></div>
-  <div id="app"></div>
-  <div id="ai-root"></div>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
-
-  <svg class="icon-sprite" aria-hidden="true">
-    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
-    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol>
-    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 5.5v16"/><path d="M8 7h8"/></symbol>
-    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></symbol>
-    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M8 10l4 4 4-4"/></symbol>
-    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
-    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.4 4.4L18 9l-4.6 1.6L12 15l-1.4-4.4L6 9l4.6-1.6z"/><path d="M18.5 15l.8 2.2L21.5 18l-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></symbol>
-    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
-    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></symbol>
-    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 4h12v16l-6-3.6L6 20z"/></symbol>
-    <symbol id="i-send" viewBox="0 0 24 24"><path d="M3.5 11.5L20 4l-6 16-3.4-6.2z"/><path d="M10.6 13.8L20 4"/></symbol>
-  </svg>
-
-  <script src="/app.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>逐页 · 分章节学习</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2312171d'/%3E%3Crect x='0' y='0' width='7' height='64' fill='%23b23a2f'/%3E%3Ctext x='36' y='44' font-size='32' text-anchor='middle' fill='%23ffffff' font-family='sans-serif' font-weight='700'%3E%E9%A1%B5%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <button class="brand" type="button" data-action="go-home">
+        <span class="brand-mark">页</span>
+        <span class="brand-text">
+          <strong>逐页</strong>
+          <small>可上传自己的 PDF / Word</small>
+        </span>
+      </button>
+      <div class="topbar-right">
+        <div class="exam-strip" id="exam-pill" aria-live="polite">
+          <span class="exam-label">军理课 7 天冲刺</span>
+          <span class="exam-sheet" id="exam-sheet" aria-hidden="true"></span>
+          <span class="exam-count">
+            <strong id="exam-days">--</strong>
+            <span class="exam-unit">天后考试</span>
+          </span>
+        </div>
+        <button class="icon-button" type="button" id="ai-toggle" aria-label="显示或隐藏 AI 助教">AI</button>
+      </div>
+    </header>
+    <main id="app" class="app-shell" aria-live="polite">
+      <div class="boot-state">
+        <div class="boot-seal">读</div>
+        <p>正在打开书架…</p>
+      </div>
+    </main>
+    <div id="modal-root"></div>
+    <noscript>
+      <div class="noscript">这个学习应用需要启用 JavaScript。</div>
+    </noscript>
+    <script src="./app.js" type="module"></script>
+  </body>
 </html>

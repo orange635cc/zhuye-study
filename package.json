@@ -1,8 +1,8 @@
 {
-  "name": "zhuye-v1-study",
-  "productName": "逐页-v1",
-  "version": "1.0.0",
-  "description": "逐页：把三本书拆成章节与阅读步骤的本地学习应用",
+  "name": "zhuye-study",
+  "productName": "逐页",
+  "version": "2.0.0",
+  "description": "逐页 · 分章节带学桌面应用",
   "main": "electron/main.js",
   "private": true,
   "license": "MIT",
@@ -13,6 +13,6 @@
   },
   "devDependencies": {
     "@electron/packager": "^18.4.4",
-    "electron": "44.3.0"
+    "electron": "^44.3.0"
   }
 }
