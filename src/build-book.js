@@ -435,14 +435,18 @@ function structureFromLevels(blocks, bookId, meta, chunkSize) {
     const flush = () => {
       if (!buffer.length) return;
       order += 1;
-      single.units.push(makeUnit(buffer, buffer[0].text, single.id, order, order));
+      const first = buffer[0] ? buffer[0].text : "";
+      single.units.push(makeUnit(buffer, firstSentence(first, 18) || `第 ${order} 部分`, single.id, order, order));
       buffer = [];
       size = 0;
     };
     for (const block of blocks) {
       buffer.push(block);
       size += block.text.length;
-      if (size >= chunkSize) flush();
+      const text = String(block.text || "").trim();
+      /* 没有目录时优先在自然段 / 句号处收口，避免把一句话从中间切断 */
+      const naturalBoundary = Boolean(block.br) || block.level > 0 || /[。！？!?；;]$/.test(text);
+      if ((size >= chunkSize && naturalBoundary) || size >= chunkSize * 1.35) flush();
     }
     flush();
   }
@@ -454,7 +458,7 @@ function buildLearnBook(extract, meta) {
   const cleanedBlocks = dropRunningHeads(dropTocBlocks(raw));
   const blocks = sanitizeLevels(mergeWrappedLines(applyOutlineLevels(cleanedBlocks, extract.outline)));
   const bookId = meta.id || "book";
-  const chunkSize = meta.chunkSize || 5200;
+  const chunkSize = meta.chunkSize || 2600;
   const anchors = anchorsFromOutline(blocks, extract.outline);
   const groups = anchors.filter((anchor) => anchor.level === 1).length >= 2
     ? structureFromAnchors(blocks, anchors, bookId, meta)

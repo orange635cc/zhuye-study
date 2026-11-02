@@ -6,9 +6,13 @@ userdata/
 !.env.example
 API.txt
 api.txt
+settings.json
+**/settings.json
 *.key
 secrets/
 _shots/
 .test-shots/
+.v3-data/
+.v3-shot-*/
 _probe.*
 *.log

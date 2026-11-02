@@ -21,29 +21,54 @@ function readApiKeyFile(file) {
   }
 }
 
-function resolveApiKey() {
-  const fromEnv = String(process.env.DEEPSEEK_API_KEY || "").trim();
-  if (fromEnv) return fromEnv;
-  const desktop = process.env.USERPROFILE ? path.join(process.env.USERPROFILE, "Desktop") : "";
-  const candidates = [path.join(__dirname, ".env")];
-  if (desktop) candidates.push(path.join(desktop, "API.txt"), path.join(desktop, "api.txt"));
-  for (const file of candidates) {
-    const key = readApiKeyFile(file);
-    if (key) return key;
-  }
-  return "";
-}
-
-const API_KEY = resolveApiKey();
 const PUBLIC_DIR = path.join(__dirname, "public");
 const BUILTIN_DIR = path.join(PUBLIC_DIR, "data");
 
 /* 用户数据放系统用户目录（打包后装到 Program Files 时 public 是只读的） */
 const DATA_DIR = process.env.ZHUYE_DATA_DIR || path.join(__dirname, "userdata");
+const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
 const BOOKS_DIR = path.join(DATA_DIR, "books");
 const FILES_DIR = path.join(DATA_DIR, "files");
 const TMP_DIR = path.join(DATA_DIR, "tmp");
 const CATALOG_FILE = path.join(DATA_DIR, "catalog.json");
+
+function readSettingsKey() {
+  try {
+    const data = JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf8"));
+    const key = String(data && data.apiKey ? data.apiKey : "").trim();
+    return /^sk-[A-Za-z0-9_-]{10,}$/.test(key) ? key : "";
+  } catch {
+    return "";
+  }
+}
+
+/* V3 的读取顺序：设置页保存的 Key → 环境变量 → 项目 .env。
+   不再默认读桌面 API.txt，保证发出去的是一套干净、需要用户自己配置的程序。 */
+function resolveApiKey() {
+  const settings = readSettingsKey();
+  if (settings) return { key: settings, source: "settings" };
+  const fromEnv = String(process.env.DEEPSEEK_API_KEY || "").trim();
+  if (fromEnv) return { key: fromEnv, source: "env" };
+  const fromFile = readApiKeyFile(path.join(__dirname, ".env"));
+  if (fromFile) return { key: fromFile, source: "env-file" };
+  return { key: "", source: "" };
+}
+
+let API_KEY = "";
+let API_KEY_SOURCE = "";
+function reloadApiKey() {
+  const resolved = resolveApiKey();
+  API_KEY = resolved.key;
+  API_KEY_SOURCE = resolved.source;
+}
+reloadApiKey();
+
+function maskApiKey(key) {
+  const value = String(key || "");
+  if (!value) return "";
+  if (value.length <= 12) return "sk-****";
+  return value.slice(0, 5) + "****" + value.slice(-4);
+}
 
 const MAX_UPLOAD = 120 * 1024 * 1024;
 const ACCENTS = ["#1F5F7A", "#1B5E4A", "#B23A2F", "#7A4E8C", "#A8642A", "#2F6F6B"];
@@ -274,6 +299,184 @@ function header(request, name, fallback = "") {
 
 /* ---------------- AI 助教 ---------------- */
 
+/* 非流式调用：智能制作需要一次性拿到结构化 JSON */
+async function callDeepSeek(messages, options = {}) {
+  if (!API_KEY) {
+    const error = new Error("还没有配置 API Key。请点右上角「设置」填写 DeepSeek API Key。");
+    error.status = 503;
+    throw error;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeout || 90000);
+  try {
+    const response = await fetch("https://api.deepseek.com/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: "deepseek-chat",
+        stream: false,
+        temperature: options.temperature == null ? 0.25 : options.temperature,
+        max_tokens: options.maxTokens || 1800,
+        messages,
+      }),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      const error = new Error(response.status === 401
+        ? "API Key 无效或已过期，请到设置里重新填写"
+        : `AI 服务返回错误：${response.status}`);
+      error.status = response.status;
+      error.detail = detail.slice(0, 300);
+      throw error;
+    }
+    const data = await response.json();
+    return String(data.choices?.[0]?.message?.content || "");
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("AI 响应超时，请稍后重试");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function parseJsonLoose(text) {
+  const raw = String(text || "").trim();
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidates = [fenced ? fenced[1].trim() : raw];
+  const first = raw.indexOf("{");
+  const last = raw.lastIndexOf("}");
+  if (first >= 0 && last > first) candidates.push(raw.slice(first, last + 1));
+  for (const candidate of candidates) {
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      /* 继续试下一种 */
+    }
+  }
+  return null;
+}
+
+function trimForPrompt(text, max = 6000) {
+  const value = String(text || "").trim();
+  if (value.length <= max) return value;
+  let cut = value.slice(0, max);
+  const boundary = Math.max(cut.lastIndexOf("。"), cut.lastIndexOf("！"), cut.lastIndexOf("？"), cut.lastIndexOf("\n"));
+  if (boundary > max * 0.55) cut = cut.slice(0, boundary + 1);
+  return cut + "\n（后文省略）";
+}
+
+function normalizeSmartCards(raw, unit) {
+  if (!raw || typeof raw !== "object") return null;
+  const source = Array.isArray(raw.cards)
+    ? raw.cards
+    : Array.isArray(raw.steps)
+      ? raw.steps.map((step) => ({
+          title: step.title,
+          points: Array.isArray(step.cards) ? step.cards : step.points,
+          quote: step.quote || "",
+        }))
+      : [];
+  const seen = new Set();
+  const cards = [];
+  for (const item of source) {
+    if (!item || typeof item !== "object") continue;
+    const title = String(item.title || "").replace(/\s+/g, " ").trim().slice(0, 42);
+    if (!title || seen.has(title)) continue;
+    const pointsRaw = Array.isArray(item.points) ? item.points : Array.isArray(item.cards) ? item.cards : [];
+    const points = pointsRaw
+      .map((point) => {
+        if (typeof point === "string") return { key: "", text: point.trim().slice(0, 180) };
+        return {
+          key: String(point?.key || point?.label || "").trim().slice(0, 20),
+          text: String(point?.text || point?.body || point?.value || "").trim().slice(0, 180),
+        };
+      })
+      .filter((point) => point.text.length >= 4)
+      .slice(0, 4);
+    if (!points.length) continue;
+    seen.add(title);
+    cards.push({
+      title,
+      points,
+      quote: String(item.quote || "").replace(/\s+/g, " ").trim().slice(0, 120),
+    });
+    if (cards.length >= 10) break;
+  }
+  if (!cards.length) return null;
+  return {
+    summary: String(raw.summary || raw.overview || "").replace(/\s+/g, " ").trim().slice(0, 180),
+    cards,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+async function smartEnrichBook(book) {
+  const warnings = [];
+  const units = [];
+  for (const group of book.groups || []) {
+    for (const unit of group.units || []) {
+      if (String(unit.content || "").trim().length >= 80) units.push(unit);
+    }
+  }
+  const limit = 60;
+  const targets = units.slice(0, limit);
+  if (units.length > limit) warnings.push(`这本书有 ${units.length} 节，智能制作先处理了前 ${limit} 节，其余保留普通拆分。`);
+  if (!targets.length) return { warnings: ["没有找到可以拆卡的长正文，已按普通方式制作"], processed: 0, succeeded: 0 };
+
+  let cursor = 0;
+  let succeeded = 0;
+  let failures = 0;
+  let lastError = "";
+  const systemPrompt = [
+    "你是一位很会做学习卡片的教材编辑。",
+    "你只输出一个 JSON 对象，不要 Markdown，不要解释。",
+    "卡片必须忠实于原文，不要编造原文没有的事实。",
+  ].join("\n");
+  const worker = async () => {
+    while (cursor < targets.length) {
+      const index = cursor;
+      cursor += 1;
+      const unit = targets[index];
+      const prompt = [
+        "请把下面这一节拆成 3 到 8 张知识卡片，帮助学生复习。",
+        "只输出 JSON，格式如下：",
+        '{"summary":"这一节一句话概括","cards":[{"title":"卡片标题","points":[{"key":"关键词","text":"一句解释"}],"quote":"原文中能定位到的一个短句"}]}',
+        "要求：",
+        "1. 每张卡片只讲一个概念或一个易混点；",
+        "2. 每张卡片 2 到 4 条 points，每条不超过 60 字；",
+        "3. quote 必须逐字摘自原文，长度 8 到 60 字；找不到合适原句就留空字符串；",
+        "4. 不要输出题目编号、页码、页眉页脚。",
+        "",
+        "【章节标题】" + unit.title,
+        "【正文】",
+        trimForPrompt(unit.content),
+      ].join("\n");
+      try {
+        const content = await callDeepSeek([
+          { role: "system", content: systemPrompt },
+          { role: "user", content: prompt },
+        ], { maxTokens: 1800, temperature: 0.2 });
+        const parsed = parseJsonLoose(content);
+        const smart = normalizeSmartCards(parsed, unit);
+        if (!smart) throw new Error("AI 返回的卡片格式不对");
+        unit.smart = smart;
+        succeeded += 1;
+      } catch (error) {
+        failures += 1;
+        lastError = (error && error.message) || String(error);
+        if (warnings.length < 8) warnings.push(`《${unit.title}》AI 拆卡失败：${lastError}`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(2, targets.length) }, worker));
+  if (succeeded === 0) warnings.push(`智能制作没有成功拆出卡片，已保留普通拆分。${lastError ? "原因：" + lastError : ""}`);
+  return { warnings, processed: targets.length, succeeded };
+}
+
 async function handleAsk(request, response) {
   try {
     const body = JSON.parse(await readRequestBody(request));
@@ -301,7 +504,7 @@ async function handleAsk(request, response) {
     ].filter(Boolean).join("\n");
     if (!API_KEY) {
       response.writeHead(503, { "Content-Type": "application/json; charset=utf-8" });
-      response.end(JSON.stringify({ error: "未配置 DeepSeek API Key。请设置 DEEPSEEK_API_KEY 环境变量，或在项目根目录 .env、桌面 API.txt 中填写。" }));
+      response.end(JSON.stringify({ error: "还没有配置 DeepSeek API Key。请点右上角「设置」填写，AI 助教、AI 图解和智能制作都需要它。" }));
       return;
     }
     const payload = {
@@ -375,29 +578,6 @@ function registerBook(book, catalog, extra) {
   return meta;
 }
 
-/* 扫描/图片版 PDF：没有文字层，拆不出章节，改成「按页翻阅原文」 */
-function buildPageBook(extract, meta) {
-  const pages = Math.max(1, Number(extract.stats && extract.stats.pages) || 1);
-  const groupId = `${meta.id}-group-1`;
-  const units = [];
-  for (let page = 1; page <= pages; page += 1) {
-    units.push({ id: `${groupId}-unit-${page}`, title: `第 ${page} 页`, pageStart: page, pdfPage: page, content: "" });
-  }
-  return {
-    id: meta.id,
-    kind: "learn",
-    title: meta.title,
-    subtitle: `${pages} 页 · 扫描版原文（没有文字层）`,
-    accent: meta.accent,
-    source: meta.source,
-    totalPages: pages,
-    pdfMode: true,
-    builtin: false,
-    groups: [{ id: groupId, title: "全文", units }],
-    toc: {},
-  };
-}
-
 /* 扫描版书籍要按页翻看，把原始文件流式回给阅读区 */
 function handleSource(id, response) {
   const saved = findSavedFile(id);
@@ -413,41 +593,83 @@ function handleSource(id, response) {
   fs.createReadStream(filePath).pipe(response);
 }
 
+function handleSettingsGet(response) {
+  return sendJson(response, 200, {
+    hasKey: Boolean(API_KEY),
+    keyMask: maskApiKey(API_KEY),
+    source: API_KEY_SOURCE,
+  });
+}
+
+async function handleSettingsSave(request, response) {
+  const body = JSON.parse(await readRequestBody(request, 20000));
+  const key = String(body.apiKey || "").trim();
+  if (!/^sk-[A-Za-z0-9_-]{16,}$/.test(key)) {
+    throw new Error("API Key 格式不对，DeepSeek 的 Key 通常以 sk- 开头，长度 30 位左右");
+  }
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(SETTINGS_FILE, JSON.stringify({ apiKey: key, updatedAt: new Date().toISOString() }, null, 2), "utf8");
+  try { fs.chmodSync(SETTINGS_FILE, 0o600); } catch { /* Windows 上忽略权限位 */ }
+  reloadApiKey();
+  return sendJson(response, 200, { ok: true, hasKey: true, keyMask: maskApiKey(API_KEY), source: API_KEY_SOURCE });
+}
+
+function handleSettingsClear(response) {
+  try { fs.rmSync(SETTINGS_FILE, { force: true }); } catch { /* 没有文件也算清除成功 */ }
+  reloadApiKey();
+  return sendJson(response, 200, { ok: true, hasKey: Boolean(API_KEY), keyMask: maskApiKey(API_KEY), source: API_KEY_SOURCE });
+}
+
 async function handleImport(request, response) {
   const kind = header(request, "x-book-mode", "learn") === "quiz" ? "quiz" : "learn";
+  const smartRequested = header(request, "x-book-smart", "") === "1";
   const originalName = header(request, "x-file-name", "上传文件");
   const wantedTitle = header(request, "x-book-title", "");
   const buffer = await readBinaryBody(request);
   if (buffer.length === 0) throw new Error("没有收到文件内容");
+  if (smartRequested && !API_KEY) {
+    throw new Error("智能制作需要先配置 API Key。请点右上角「设置」填写 DeepSeek API Key，再回来选「智能制作」。");
+  }
   const catalog = readCatalog();
   const id = uniqueId("b" + Date.now().toString(36));
   let extract;
   try {
-    extract = await extractDocument(buffer, originalName);
+    /* 扫描/图片版 PDF 会在这里自动走 Windows OCR，识别成可排版的正文 */
+    extract = await extractDocument(buffer, originalName, { ocr: true });
   } catch (error) {
-    throw new Error(`读不出这份文件的内容：${error.message}。如果它是扫描版 PDF、加密文档或旧版 .doc，请先转成文字版 PDF 或 .docx 再上传。`);
+    throw new Error(`读不出这份文件的内容：${error.message}`);
   }
   const meta = {
     id,
     title: wantedTitle || extract.title || originalName.replace(/\.[^.]+$/, ""),
     accent: nextAccent(catalog),
     source: originalName,
+    chunkSize: extract.stats && extract.stats.ocr ? 1800 : undefined,
   };
-  /* 扫描版 PDF 抽不出文字：学习模式改成按页翻原文，刷题模式直接讲清楚原因 */
-  const textLength = (extract.blocks || []).reduce((sum, block) => sum + String(block.text || "").length, 0);
-  const scannedPdf = extract.kind === "pdf" && textLength < 40;
-  if (scannedPdf && kind === "quiz") {
-    throw new Error("这份 PDF 是扫描/图片版，读不出题目文字，做不了题库。可以先用 OCR 转成文字版 PDF，或者切到「学习模式」按页翻看原文。")
+  const warnings = [];
+  if (extract.stats && extract.stats.ocr) {
+    warnings.push("这是一份扫描版 PDF，已自动用本机 OCR 识别文字并重新排版。");
   }
-  const book = scannedPdf ? buildPageBook(extract, meta) : (kind === "quiz" ? buildQuizBook(extract, meta) : buildLearnBook(extract, meta));
-  if (!book.groups || book.groups.length === 0) throw new Error("没能从这份文件里读出章节内容，换个文件再试试");
+  const book = kind === "quiz" ? buildQuizBook(extract, meta) : buildLearnBook(extract, meta);
+  if (!book.groups || book.groups.length === 0) {
+    throw new Error("没能从这份文件里读出章节内容。如果是扫描版，可能是图片太模糊，OCR 没有认出文字。");
+  }
+  const smart = smartRequested && kind === "learn";
+  if (smartRequested && kind === "quiz") {
+    warnings.push("刷题模式仍按题目本身切分；智能拆卡目前用于学习模式。");
+  }
+  if (smart) {
+    const enriched = await smartEnrichBook(book);
+    if (enriched.warnings.length) warnings.push(...enriched.warnings);
+    book.smartMode = true;
+  }
   book.id = id;
   book.kind = kind;
   book.builtin = false;
   const savedName = saveSourceFile(id, originalName, buffer);
   writeJson(bookPath(id), book);
   const result = registerBook(book, catalog, { builtin: false, fileName: savedName });
-  return result;
+  return { meta: result, warnings: warnings.slice(0, 10), smart };
 }
 
 function handleExport(id, response) {
@@ -527,13 +749,16 @@ async function route(request, response) {
   const pathname = decodeURIComponent(url.pathname);
 
   if (pathname === "/api/ask" && request.method === "POST") return handleAsk(request, response);
+  if (pathname === "/api/settings" && request.method === "GET") return handleSettingsGet(response);
+  if (pathname === "/api/settings" && request.method === "POST") return handleSettingsSave(request, response);
+  if (pathname === "/api/settings/key" && request.method === "DELETE") return handleSettingsClear(response);
 
   if (pathname === "/api/books" && request.method === "GET") {
     return sendJson(response, 200, { books: readCatalog().books });
   }
   if (pathname === "/api/import" && request.method === "POST") {
-    const meta = await handleImport(request, response);
-    return sendJson(response, 200, { book: meta });
+    const result = await handleImport(request, response);
+    return sendJson(response, 200, { book: result.meta, warnings: result.warnings || [], smart: Boolean(result.smart) });
   }
   if (pathname === "/api/install" && request.method === "POST") {
     const meta = await handleInstall(request, response);

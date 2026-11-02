@@ -1,7 +1,7 @@
 {
   "name": "zhuye-study",
   "productName": "逐页",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "逐页 · 分章节带学桌面应用",
   "main": "electron/main.js",
   "private": true,
@@ -14,5 +14,8 @@
   "devDependencies": {
     "@electron/packager": "^18.4.4",
     "electron": "^44.3.0"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.1.0"
   }
 }

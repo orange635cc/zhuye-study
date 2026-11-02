@@ -2875,3 +2875,303 @@ body.modal-open {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ============================================================
+   V3：本机设置 / 智能制作 / AI 拆卡
+   ============================================================ */
+
+.icon-button.has-key {
+  position: relative;
+}
+
+.icon-button.has-key::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--handbook);
+  box-shadow: 0 0 0 2px var(--paper-raised);
+}
+
+.settings-dialog {
+  width: min(620px, 100%);
+}
+
+.settings-kicker {
+  margin: 0 0 3px;
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.settings-body {
+  gap: 14px;
+}
+
+.settings-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 15px 16px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--ink-faint);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: var(--paper);
+}
+
+.settings-status.configured {
+  border-left-color: var(--handbook);
+  background: var(--handbook-soft);
+}
+
+.settings-status.empty {
+  border-left-color: var(--military);
+  background: var(--military-soft);
+}
+
+.settings-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: var(--ink-faint);
+  box-shadow: 0 0 0 4px rgba(139, 148, 162, 0.16);
+}
+
+.settings-status.configured .settings-dot {
+  background: var(--handbook);
+  box-shadow: 0 0 0 4px rgba(27, 94, 74, 0.14);
+}
+
+.settings-status.empty .settings-dot {
+  background: var(--military);
+  box-shadow: 0 0 0 4px rgba(178, 58, 47, 0.12);
+}
+
+.settings-status strong {
+  display: block;
+  font-size: 15px;
+}
+
+.settings-status p {
+  margin: 2px 0 0;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.settings-note {
+  margin: -2px 0 0;
+  color: var(--ink-faint);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.settings-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 2px;
+}
+
+.settings-source {
+  color: var(--ink-faint);
+  font-size: 11.5px;
+  text-align: right;
+}
+
+.inline-settings-link {
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  background: transparent;
+  color: var(--military);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.message-settings-link {
+  display: block;
+  margin-top: 9px;
+  padding: 6px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.56);
+  color: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.import-quality {
+  display: grid;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.import-quality-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.import-quality-head > span {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--ink-faint);
+  text-transform: uppercase;
+}
+
+.import-quality-head > small {
+  color: var(--ink-faint);
+  font-size: 11.5px;
+}
+
+.quality-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.quality-choice {
+  display: grid;
+  gap: 4px;
+  padding: 12px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+
+.quality-choice:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.quality-choice strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+}
+
+.quality-choice span {
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.quality-choice.active {
+  border-color: var(--handbook);
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--handbook);
+}
+
+.quality-choice.needs-key:not(.active) {
+  border-style: dashed;
+}
+
+.quality-choice:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.smart-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 25px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  line-height: 1.35;
+  vertical-align: middle;
+}
+
+.smart-key-note {
+  margin: 0;
+  color: var(--military);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.smart-intro {
+  position: relative;
+  border-left-color: var(--handbook);
+  background: linear-gradient(90deg, var(--handbook-soft), var(--paper-raised));
+}
+
+.smart-intro .smart-badge {
+  width: fit-content;
+  margin-bottom: 2px;
+}
+
+.smart-card-grid {
+  grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+}
+
+.smart-card {
+  border-top-color: var(--handbook);
+  background:
+    linear-gradient(180deg, rgba(226, 238, 233, 0.5), transparent 42%),
+    var(--paper-raised);
+}
+
+.smart-anchor {
+  margin-left: 7px;
+  padding: 1px 5px;
+  border: 1px solid rgba(27, 94, 74, 0.28);
+  border-radius: 999px;
+  color: var(--handbook);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-style: normal;
+  letter-spacing: 0.06em;
+}
+
+.concept-quote {
+  display: block;
+  margin-top: 11px;
+  padding: 8px 10px 8px 12px;
+  border-left: 2px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--ink-faint);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: left;
+}
+
+@media (max-width: 900px) {
+  .quality-choices {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-actions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .settings-source {
+    text-align: left;
+  }
+}

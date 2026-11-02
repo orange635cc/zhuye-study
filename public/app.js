@@ -36,6 +36,8 @@ let sidebarQuery = "";
 let aiVisible = window.innerWidth > 1280;
 let chatMessages = [];
 let chatBusy = false;
+let settingsState = null;
+let appSettings = { hasKey: false, keyMask: "", source: "" };
 let progress = loadProgress();
 
 const WRONG_REVIEW_ID = "__wrong-review__";
@@ -473,6 +475,42 @@ function renderStructureMap(unit) {
   `;
 }
 
+function findStepForQuote(unit, quote) {
+  const key = String(quote || "").replace(/\s+/g, "");
+  if (key.length < 6) return -1;
+  const needle = key.slice(0, Math.min(28, key.length));
+  return buildSteps(unit).findIndex((step) => String(step.text || "").replace(/\s+/g, "").includes(needle));
+}
+
+function renderSmartCardPanel(unit, smart) {
+  const cards = Array.isArray(smart.cards) ? smart.cards : [];
+  return `
+    <div class="card-intro smart-intro">
+      <span class="smart-badge">AI 拆卡</span>
+      <strong>这一节被整理成 ${cards.length} 张知识卡片</strong>
+      <span>${smart.summary ? escapeHtml(smart.summary) : "卡片由 AI 依据本节原文提炼，点带「原文定位」的卡片可以回到对应段落。"}</span>
+    </div>
+    <div class="card-grid smart-card-grid">
+      ${cards
+        .map((card, index) => {
+          const quote = String(card.quote || "").trim();
+          const stepIndex = quote ? findStepForQuote(unit, quote) : -1;
+          return `
+        <button class="concept-card smart-card" type="button" data-action="smart-jump" data-step="${stepIndex}">
+          <span class="concept-kind">知识卡片 ${String(index + 1).padStart(2, "0")}${stepIndex >= 0 ? '<em class="smart-anchor">原文定位</em>' : ""}</span>
+          <strong class="concept-title">${escapeHtml(card.title || "知识要点")}</strong>
+          <span class="concept-points">${(card.points || [])
+            .map((point) => `<span class="concept-point">${point.key ? `<em class="concept-key">${escapeHtml(point.key)}</em>` : ""}${escapeHtml(point.text || "")}</span>`)
+            .join("")}</span>
+          ${quote ? `<span class="concept-quote">“${escapeHtml(quote)}”</span>` : ""}
+          <span class="concept-foot">${stepIndex >= 0 ? "点卡片回到原文这一句 →" : "留在卡片视图复习"}</span>
+        </button>`;
+        })
+        .join("")}
+    </div>
+  `;
+}
+
 function renderCardPanel(book, unit) {
   if (isQuiz(book)) {
     const groups = new Map();
@@ -497,6 +535,9 @@ function renderCardPanel(book, unit) {
           .join("")}
       </div>
     `;
+  }
+  if (unit.smart && Array.isArray(unit.smart.cards) && unit.smart.cards.length) {
+    return renderSmartCardPanel(unit, unit.smart);
   }
   const steps = buildSteps(unit);
   return `
@@ -658,8 +699,10 @@ async function askOnce(prompt) {
     }),
   });
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || `请求失败：${response.status}`);
+    const data = await response.json().catch(() => ({}));
+    const error = new Error(data.error || `请求失败：${response.status}`);
+    error.status = response.status;
+    throw error;
   }
   return await response.text();
 }
@@ -696,7 +739,8 @@ async function makeDiagram(style) {
     saveDiagrams();
     await renderMermaidInto(host, code);
   } catch (error) {
-    host.innerHTML = `<p class="diagram-status error">画图失败：${escapeHtml(error.message)}<br>可以再点一次试试。</p>`;
+    const needsKey = error.status === 503 || /API Key|还没有配置/.test(error.message);
+    host.innerHTML = `<p class="diagram-status error">画图失败：${escapeHtml(error.message)}${needsKey ? '<br><button class="inline-settings-link" type="button" data-action="open-settings">去设置 API Key</button>' : "<br>可以再点一次试试。"}</p>`;
   }
 }
 
@@ -1393,7 +1437,9 @@ async function sendAI(rawText) {
     });
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(error.error || `请求失败：${response.status}`);
+      const requestError = new Error(error.error || `请求失败：${response.status}`);
+      requestError.status = response.status;
+      throw requestError;
     }
     let answer = "";
     assistantElement.textContent = "";
@@ -1410,7 +1456,10 @@ async function sendAI(rawText) {
     chatMessages.push({ role: "user", content: text }, { role: "assistant", content: answer });
   } catch (error) {
     assistantElement.classList.add("error");
-    assistantElement.textContent = `AI 暂时不可用：${error.message}`;
+    const needsKey = error.status === 503 || /API Key|还没有配置/.test(error.message);
+    assistantElement.innerHTML = needsKey
+      ? `AI 还不能用：${escapeHtml(error.message)}<button class="message-settings-link" type="button" data-action="open-settings">去设置 API Key</button>`
+      : `AI 暂时不可用：${escapeHtml(error.message)}`;
   } finally {
     chatBusy = false;
     if (sendButton) sendButton.disabled = false;
@@ -1436,7 +1485,26 @@ document.addEventListener("click", (event) => {
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const action = target.dataset.action;
+  if (action === "open-settings") {
+    openSettings();
+    return;
+  }
+  if (action === "close-settings") {
+    const fromBackdrop = target.classList.contains("modal-backdrop");
+    if (fromBackdrop && event.target.closest(".settings-dialog")) return;
+    closeSettings();
+    return;
+  }
+  if (action === "save-settings") {
+    saveSettings();
+    return;
+  }
+  if (action === "clear-settings") {
+    clearSettings();
+    return;
+  }
   if (action === "open-import") {
+    settingsState = null;
     openImport();
     return;
   }
@@ -1453,7 +1521,25 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (action === "set-mode") {
-    if (importState) importState.mode = target.dataset.mode === "quiz" ? "quiz" : "learn";
+    if (importState) {
+      importState.mode = target.dataset.mode === "quiz" ? "quiz" : "learn";
+      if (importState.mode === "quiz") importState.smart = false;
+      importState.error = "";
+    }
+    renderImportModal();
+    return;
+  }
+  if (action === "set-smart") {
+    if (!importState) return;
+    const wantsSmart = target.dataset.smart === "1";
+    if (wantsSmart && !appSettings.hasKey) {
+      importState.smart = false;
+      importState.error = "智能制作需要先在右上角「设置」里配置 API Key。";
+      renderImportModal();
+      return;
+    }
+    importState.smart = wantsSmart;
+    importState.error = "";
     renderImportModal();
     return;
   }
@@ -1501,6 +1587,13 @@ document.addEventListener("click", (event) => {
       rerenderCurrentUnit({ sidebar: false });
     }
     jumpToStep(Number(target.dataset.step));
+  } else if (action === "smart-jump") {
+    const stepIndex = Number(target.dataset.step);
+    if (Number.isInteger(stepIndex) && stepIndex >= 0) {
+      jumpToStep(stepIndex);
+    } else {
+      toast("这张卡片没有匹配到原文位置，留在卡片视图继续看就好。");
+    }
   } else if (action === "jump-question") {
     jumpToHeading(currentBookId, currentUnitId, "", target.dataset.first);
   } else if (action === "reader-tab") {
@@ -1630,7 +1723,9 @@ async function loadLibrary() {
 
 async function main() {
   try {
+    await loadSettings();
     await loadLibrary();
+    updateSettingsButton();
     updateExamPill();
     renderHome();
     setInterval(updateExamPill, 60000);
@@ -1642,6 +1737,188 @@ async function main() {
 /* ---------------- 新增书籍 / 导出 / 导入 ---------------- */
 
 let importState = null;
+
+function settingsSourceLabel(source) {
+  if (source === "settings") return "保存在本机设置里";
+  if (source === "env") return "来自环境变量 DEEPSEEK_API_KEY";
+  if (source === "env-file") return "来自项目 .env 文件";
+  return "尚未配置";
+}
+
+function updateSettingsButton() {
+  const button = document.querySelector('[data-action="open-settings"]');
+  if (!button) return;
+  button.classList.toggle("has-key", Boolean(appSettings.hasKey));
+  button.title = appSettings.hasKey
+    ? `API 已配置：${appSettings.keyMask || "已设置"} · ${settingsSourceLabel(appSettings.source)}`
+    : "配置 DeepSeek API Key";
+}
+
+async function loadSettings() {
+  try {
+    const response = await fetch("/api/settings");
+    if (!response.ok) return;
+    const data = await response.json();
+    appSettings = {
+      hasKey: Boolean(data.hasKey),
+      keyMask: String(data.keyMask || ""),
+      source: String(data.source || ""),
+    };
+    updateSettingsButton();
+  } catch {
+    /* 设置读不到时保留未配置状态，具体错误等用户打开设置再处理 */
+  }
+}
+
+function openSettings() {
+  settingsState = { value: "", busy: false, error: "" };
+  renderSettingsModal();
+}
+
+function closeSettings() {
+  settingsState = null;
+  if (importState) {
+    renderImportModal();
+    return;
+  }
+  const root = document.querySelector("#modal-root");
+  if (root) root.innerHTML = "";
+  document.body.classList.remove("modal-open");
+}
+
+function renderSettingsModal() {
+  const root = document.querySelector("#modal-root");
+  if (!root) return;
+  if (!settingsState) {
+    if (!importState) {
+      root.innerHTML = "";
+      document.body.classList.remove("modal-open");
+    }
+    return;
+  }
+  document.body.classList.add("modal-open");
+  const state = settingsState;
+  root.innerHTML = `
+    <div class="modal-backdrop" data-action="close-settings">
+      <div class="import-dialog settings-dialog" role="dialog" aria-modal="true" aria-label="设置">
+        <header class="import-head">
+          <div>
+            <p class="settings-kicker">LOCAL ONLY · 只存本机</p>
+            <h2>AI 与密钥设置</h2>
+          </div>
+          <button class="modal-close" type="button" data-action="close-settings" aria-label="关闭" ${state.busy ? "disabled" : ""}>×</button>
+        </header>
+        <div class="import-body settings-body">
+          <section class="settings-status ${appSettings.hasKey ? "configured" : "empty"}">
+            <span class="settings-dot" aria-hidden="true"></span>
+            <div>
+              <strong>${appSettings.hasKey ? "API 已配置" : "还没有配置 API"}</strong>
+              <p>${appSettings.hasKey
+                ? `${escapeHtml(appSettings.keyMask || "sk-••••")} · ${escapeHtml(settingsSourceLabel(appSettings.source))}`
+                : "配置后，AI 助教、AI 图解和智能制作才能工作。"}</p>
+            </div>
+          </section>
+
+          <label class="import-field">
+            <span>DeepSeek API Key</span>
+            <input type="password" id="settings-key" value="${escapeHtml(state.value)}" placeholder="sk-..." autocomplete="off" spellcheck="false" ${state.busy ? "disabled" : ""} />
+          </label>
+          <p class="settings-note">密钥只保存在这台电脑的应用数据目录，不会写进书籍、导出包或日志。换电脑时需要重新填写。密钥可在 DeepSeek 开放平台创建。</p>
+          <div class="settings-actions">
+            <button class="small-button" type="button" data-action="clear-settings" ${!appSettings.hasKey || appSettings.source !== "settings" || state.busy ? "disabled" : ""}>清除本机密钥</button>
+            <span class="settings-source">当前来源：${escapeHtml(settingsSourceLabel(appSettings.source))}</span>
+          </div>
+        </div>
+        <footer class="import-foot">
+          ${state.error ? `<p class="import-error">${escapeHtml(state.error)}</p>` : "<span></span>"}
+          <div class="import-actions">
+            <button class="small-button" type="button" data-action="close-settings" ${state.busy ? "disabled" : ""}>取消</button>
+            <button class="small-button primary" type="button" data-action="save-settings" ${state.busy ? "disabled" : ""}>${state.busy ? "正在保存…" : "保存密钥"}</button>
+          </div>
+        </footer>
+      </div>
+    </div>
+  `;
+  const input = root.querySelector("#settings-key");
+  if (input) {
+    input.addEventListener("input", () => {
+      if (settingsState) settingsState.value = input.value;
+    });
+    if (!state.busy) input.focus();
+  }
+}
+
+async function saveSettings() {
+  if (!settingsState || settingsState.busy) return;
+  const key = String(document.querySelector("#settings-key")?.value || settingsState.value || "").trim();
+  if (!key) {
+    settingsState.error = "请先填写 DeepSeek API Key。";
+    renderSettingsModal();
+    return;
+  }
+  settingsState.value = key;
+  settingsState.busy = true;
+  settingsState.error = "";
+  renderSettingsModal();
+  try {
+    const response = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ apiKey: key }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `保存失败（${response.status}）`);
+    appSettings = {
+      hasKey: Boolean(data.hasKey),
+      keyMask: String(data.keyMask || ""),
+      source: String(data.source || "settings"),
+    };
+    updateSettingsButton();
+    if (importState && /API Key|智能制作需要/.test(importState.error || "")) importState.error = "";
+    closeSettings();
+    toast("API Key 已保存，现在可以使用 AI 功能");
+  } catch (error) {
+    if (!settingsState) settingsState = { value: key, busy: false, error: "" };
+    settingsState.busy = false;
+    settingsState.value = key;
+    settingsState.error = error.message;
+    renderSettingsModal();
+  }
+}
+
+async function clearSettings() {
+  if (!settingsState || settingsState.busy) return;
+  if (!window.confirm("清除本机保存的 API Key？如果还配置了环境变量，AI 仍会使用环境变量里的密钥。")) return;
+  settingsState.busy = true;
+  settingsState.error = "";
+  renderSettingsModal();
+  try {
+    const response = await fetch("/api/settings/key", { method: "DELETE" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `清除失败（${response.status}）`);
+    appSettings = {
+      hasKey: Boolean(data.hasKey),
+      keyMask: String(data.keyMask || ""),
+      source: String(data.source || ""),
+    };
+    updateSettingsButton();
+    settingsState.busy = false;
+    settingsState.value = "";
+    if (appSettings.hasKey) {
+      settingsState.error = "";
+      renderSettingsModal();
+      toast(`本机密钥已清除；当前仍在使用${settingsSourceLabel(appSettings.source)}`);
+    } else {
+      closeSettings();
+      toast("API Key 已清除");
+    }
+  } catch (error) {
+    if (!settingsState) settingsState = { value: "", busy: false, error: "" };
+    settingsState.busy = false;
+    settingsState.error = error.message;
+    renderSettingsModal();
+  }
+}
 
 function toast(message, isError = false) {
   let box = document.querySelector("#toast");
@@ -1660,12 +1937,12 @@ function toast(message, isError = false) {
 
 const IMPORT_ACCEPT = ".pdf,.docx,.epub,.txt,.md";
 const MODE_TEXT = {
-  learn: { name: "学习模式", hint: "按章节拆成「步骤导轨 + 要点卡片 + 图解」，适合教材、手册、长文档；扫描版 PDF 会自动按页翻看原文。" },
+  learn: { name: "学习模式", hint: "按章节拆成「步骤导轨 + 要点卡片 + 图解」，适合教材、手册、长文档；扫描版 PDF 会自动 OCR 识别文字并重新排版。" },
   quiz: { name: "刷题模式", hint: "自动切题、拆选项、认答案，做成可自测的题库。" },
 };
 
 function openImport() {
-  importState = { file: null, mode: "learn", title: "", busy: false, error: "" };
+  importState = { file: null, mode: "learn", smart: false, title: "", busy: false, error: "" };
   renderImportModal();
 }
 
@@ -1692,12 +1969,46 @@ function renderImportModal() {
   }
   document.body.classList.add("modal-open");
   const state = importState;
+  const smartBlock = state.mode === "quiz"
+    ? `<div class="import-quality">
+        <div class="import-quality-head">
+          <span>制作方式</span>
+          <small>刷题模式按题目自动切分</small>
+        </div>
+        <div class="quality-choices">
+          <button class="quality-choice active" type="button" data-action="set-smart" data-smart="0">
+            <strong>普通制作</strong>
+            <span>自动切题、拆选项、认答案，适合题库。</span>
+          </button>
+          <button class="quality-choice" type="button" disabled>
+            <strong>智能制作 <em class="smart-badge">AI</em></strong>
+            <span>智能拆卡目前只用于学习模式。</span>
+          </button>
+        </div>
+      </div>`
+    : `<div class="import-quality">
+        <div class="import-quality-head">
+          <span>制作方式</span>
+          <small>智能制作会逐节调用 AI</small>
+        </div>
+        <div class="quality-choices">
+          <button class="quality-choice ${state.smart ? "" : "active"}" type="button" data-action="set-smart" data-smart="0">
+            <strong>普通制作</strong>
+            <span>按文档结构快速拆分，几秒完成。</span>
+          </button>
+          <button class="quality-choice ${state.smart ? "active" : ""} ${appSettings.hasKey ? "" : "needs-key"}" type="button" data-action="set-smart" data-smart="1">
+            <strong>智能制作 <em class="smart-badge">AI</em></strong>
+            <span>AI 逐节提炼知识卡片，并给每张卡片找原文定位；较慢，需要 API Key。</span>
+          </button>
+        </div>
+        ${appSettings.hasKey ? "" : '<p class="smart-key-note">还没有配置 API Key。智能制作需要先在右上角「设置」里填写。</p>'}
+      </div>`;
   let body;
   if (state.busy) {
     body = `<div class="import-busy">
         <span class="spinner" aria-hidden="true"></span>
-        <strong>正在读这份文件…</strong>
-        <p>${escapeHtml(state.file ? state.file.name : "")} · 正在生成「${MODE_TEXT[state.mode].name}」的书，大文件可能要等十几秒。</p>
+        <strong>${state.smart ? "正在读文件并让 AI 拆卡片…" : "正在读这份文件…"}</strong>
+        <p>${escapeHtml(state.file ? state.file.name : "")} · ${state.smart ? "智能制作会逐节调用 AI，通常比普通制作慢，请保持窗口打开。" : `正在生成「${MODE_TEXT[state.mode].name}」的书，大文件可能要等十几秒。`}</p>
       </div>`;
   } else if (!state.file) {
     body = `<div class="drop-zone" id="drop-zone">
@@ -1726,7 +2037,8 @@ function renderImportModal() {
         </button>`
           )
           .join("")}
-      </div>`;
+      </div>
+      ${smartBlock}`;
   }
   root.innerHTML = `
     <div class="modal-backdrop" data-action="close-import">
@@ -1737,10 +2049,10 @@ function renderImportModal() {
         </header>
         <div class="import-body">${body}</div>
         <footer class="import-foot">
-          ${state.error ? `<p class="import-error">${escapeHtml(state.error)}</p>` : "<span></span>"}
+          ${state.error ? `<p class="import-error">${escapeHtml(state.error)}${/API Key|智能制作需要/.test(state.error) ? ' <button class="inline-settings-link" type="button" data-action="open-settings">去设置</button>' : ""}</p>` : "<span></span>"}
           <div class="import-actions">
             <button class="small-button" type="button" data-action="close-import" ${state.busy ? "disabled" : ""}>取消</button>
-            <button class="small-button primary" type="button" data-action="start-import" ${!state.file || state.busy ? "disabled" : ""}>开始制作</button>
+            <button class="small-button primary" type="button" data-action="start-import" ${!state.file || state.busy ? "disabled" : ""}>${state.busy ? "正在制作…" : (state.smart ? "智能制作" : "开始制作")}</button>
           </div>
         </footer>
         <input type="file" id="import-file" accept="${IMPORT_ACCEPT}" hidden />
@@ -1772,6 +2084,11 @@ function renderImportModal() {
 async function submitImport() {
   const state = importState;
   if (!state || !state.file || state.busy) return;
+  if (state.smart && !appSettings.hasKey) {
+    state.error = "智能制作需要先在右上角「设置」里配置 API Key。";
+    renderImportModal();
+    return;
+  }
   state.busy = true;
   state.error = "";
   renderImportModal();
@@ -1783,17 +2100,24 @@ async function submitImport() {
         "x-file-name": encodeURIComponent(state.file.name),
         "x-book-mode": state.mode,
         "x-book-title": encodeURIComponent(state.title || ""),
+        "x-book-smart": state.smart ? "1" : "0",
       },
       body: state.file,
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `制作失败（${response.status}）`);
+    const warnings = Array.isArray(data.warnings) ? data.warnings.filter(Boolean) : [];
+    const smartRequested = state.smart;
+    const smartCompleted = Boolean(data.smart);
     await loadBook(data.book.id);
     importState = null;
     renderImportModal();
     updateExamPill();
     renderHome();
-    toast(`《${data.book.title}》已加入书架`);
+    let message = `《${data.book.title}》已加入书架`;
+    if (smartRequested) message += smartCompleted ? " · AI 拆卡完成" : " · 已按普通方式完成";
+    if (warnings.length) message += ` · ${warnings[0]}`;
+    toast(message, smartRequested && !smartCompleted);
   } catch (error) {
     state.busy = false;
     state.error = error.message;
@@ -1869,7 +2193,12 @@ document.addEventListener("change", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && importState && !importState.busy) closeImport();
+  if (event.key !== "Escape") return;
+  if (settingsState) {
+    if (!settingsState.busy) closeSettings();
+    return;
+  }
+  if (importState && !importState.busy) closeImport();
 });
 
 main();

@@ -3,6 +3,7 @@
    只依赖 Node 内置模块 + 内置的 vendor/pdfjs（打包后离线可用）。 */
 const path = require("path");
 const { readZip } = require("./zip");
+const { ocrPdf } = require("./ocr");
 
 /* pdf.js 在 Node 下会尝试 polyfill 画布 API，这里用不到，先占位避免刷警告 */
 if (typeof globalThis.DOMMatrix === "undefined") globalThis.DOMMatrix = class DOMMatrix {};
@@ -439,9 +440,23 @@ function sniffKind(filename, buffer) {
   return "text";
 }
 
-async function extractDocument(buffer, filename) {
+async function extractDocument(buffer, filename, options = {}) {
   const kind = sniffKind(filename, buffer);
-  if (kind === "pdf") return await extractPdf(buffer);
+  if (kind === "pdf") {
+    const extracted = await extractPdf(buffer);
+    const textLength = (extracted.blocks || []).reduce((sum, block) => sum + String(block.text || "").length, 0);
+    /* 没有文字层的扫描件：自动走 Windows OCR，把图片转成可排版的正文 */
+    if (textLength < 40 && options.ocr !== false) {
+      if (process.platform !== "win32") {
+        throw new Error("这份 PDF 没有文字层，当前系统不支持自动 OCR；请上传文字版 PDF 或 .docx");
+      }
+      const recognized = await ocrPdf(buffer, options);
+      recognized.title = recognized.title || extracted.title || "";
+      recognized.stats = { ...recognized.stats, pages: (extracted.stats && extracted.stats.pages) || recognized.stats.pages };
+      return recognized;
+    }
+    return extracted;
+  }
   if (kind === "docx") return extractDocx(buffer);
   if (kind === "epub") return extractEpub(buffer);
   if (kind === "text") return extractPlain(buffer, filename);
