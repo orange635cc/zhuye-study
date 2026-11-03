@@ -7,26 +7,45 @@
 - 阅读 / 图解 / 要点卡片三个视图页签固定在顶部，翻到任何位置都能直接切换。
 - AI 助教、智能拆卡、AI 图解可以分别配置 API，也可以让后两者继承主 API。
 
-## 界面截图
+## V4 功能展示
 
-| 首页 | 阅读与固定标签栏 |
-|---|---|
-| ![首页](docs/screenshots/01-首页-默认书库.png) | ![阅读](docs/screenshots/02-阅读-固定标签栏.png) |
+> 截图来自 V4 源码实际运行，对应本次迭代新增或修改的功能。
 
-| AI 图解 | 图解放大 |
-|---|---|
-| ![AI 图解](docs/screenshots/03-AI图解-本节结构.png) | ![图解放大](docs/screenshots/04-AI图解-放大查看.png) |
+### 1. 默认书库只剩《Agent》
+![首页：默认只保留《Agent》](docs/screenshots/01-home.png)
+首页只保留一本内置书，本科生手册、军理题库和考试倒计时都已移除；右侧是学习 / 刷题两个书架。
 
-| 知识卡片收藏 | 按章节 AI 重做卡片 |
-|---|---|
-| ![知识卡片](docs/screenshots/05-知识卡片-收藏.png) | ![重做卡片](docs/screenshots/06-AI重做卡片-按章选择.png) |
+### 2. 阅读 / 图解 / 要点卡片固定在顶部
+![阅读页：三个视图标签固定在顶部](docs/screenshots/02-reader-sticky-tabs.png)
+三个视图标签吸顶，滚动到章节任何位置都能直接切换，不用再滑回顶部。
 
-| 书签 | 多 API 配置 |
-|---|---|
-| ![书签](docs/screenshots/07-书签.png) | ![API 配置](docs/screenshots/08-多API配置.png) |
+### 3. AI 图解：按本节内容生成结构图
+![AI 图解](docs/screenshots/03-ai-diagram.png)
+图解会生成输入、机制、中间结果、输出和反馈 / 失败边界，不再只是把目录排成树。
 
-![窄屏布局](docs/screenshots/09-窄屏布局.png)
+### 4. 图解点击放大
+![图解放大查看](docs/screenshots/04-diagram-lightbox.png)
+点击图解可全屏查看，支持 Esc、点击遮罩关闭，大图可横向和纵向滚动。
 
+### 5. 知识卡片收藏
+![知识卡片星标收藏](docs/screenshots/05-card-favorites.png)
+每张卡片右上角可点星标收藏，工具栏可切换「只看收藏」。
+
+### 6. 按章节 AI 重做卡片
+![按章节选择 AI 重做](docs/screenshots/06-smart-redo-by-chapter.png)
+普通方式制作的书，可以多选或全选章节，只让选中的章节调用智能拆卡重新制作。
+
+### 7. 书签
+![书签](docs/screenshots/07-bookmarks.png)
+书签会记住章节、当前视图和阅读位置，恢复后回到原处，也可以单条删除。
+
+### 8. 多 API 配置
+![多 API 配置](docs/screenshots/08-api-settings.png)
+主 API、智能拆卡 API、AI 图解 API 可以分别设置 Base URL、模型和 Key；后两者不单独配置时继承主 API。源码处于未配置状态。
+
+### 9. 窄屏布局
+![窄屏布局](docs/screenshots/09-narrow-layout.png)
+窄屏下固定标签栏和卡片星标仍然可见，不会互相遮挡。
 ## 快速开始
 
 ```bash
