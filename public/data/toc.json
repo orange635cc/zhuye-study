@@ -1,1 +1,1053 @@
-{"agent":{"agent-unit-6":[{"title":"1.1.1 观察空间与动作空间：模型与世界的接口","page":16,"found":true},{"title":"1.1.2 工具：Agent 的手脚","page":17,"found":true},{"title":"1.1.3 LLM：Agent 的大脑","page":19,"found":true},{"title":"1.1.4 上下文：Agent 的眼睛","page":20,"found":true},{"title":"1.1.5 ReAct 循环","page":22,"found":true}],"agent-unit-7":[{"title":"1.2.1 从提示工程到 Loop 工程：工程范式的演进","page":28,"found":true},{"title":"1.2.2 构建有效 Agent 的核心原则","page":28,"found":true},{"title":"1.2.3 如何选择模型","page":29,"found":true},{"title":"1.2.4 编排模式：工作流与自主","page":29,"found":true},{"title":"1.2.5 护栏与安全性","page":33,"found":true},{"title":"1.2.6 Harness 五要素与「构建」部分的对应","page":34,"found":true}],"agent-unit-12":[{"title":"2.2.1 消息的四种角色","page":40,"found":true},{"title":"2.2.2 单轮对话：最简单的 API 调用","page":40,"found":true},{"title":"2.2.3 带工具调用的多轮交互：Agent 的核心循环","page":41,"found":true},{"title":"2.2.4 用代码实现 Agent 的核心循环","page":46,"found":true},{"title":"2.2.5 从 API 视角看上下文的构成","page":48,"found":true}],"agent-unit-13":[{"title":"2.3.1 从 API 消息到模型 Token：Chat Template","page":54,"found":true},{"title":"2.3.2 KV Cache 的原理与约束","page":56,"found":true},{"title":"2.3.3 KV Cache 与 Prompt Cache：两个层级的缓存","page":57,"found":true},{"title":"2.3.4 缓存作为架构约束","page":57,"found":true},{"title":"2.3.5 KV Cache 未必是一次性的：可编辑、可组合的“笔记”","page":58,"found":true}],"agent-unit-14":[{"title":"2.4.1 语气与风格：系统提示词的“人格”","page":59,"found":true},{"title":"2.4.2 结构化提示：系统提示词的“格式”","page":59,"found":true},{"title":"2.4.3 流程驱动 vs 规则堆砌：系统提示词的“组织方式”","page":60,"found":true},{"title":"2.4.4 业务规则细化：系统提示词的“内容”","page":60,"found":true},{"title":"2.4.5 Few-shot 示例：何时给模型看例子","page":61,"found":true},{"title":"2.4.6 工具定义的设计","page":61,"found":true},{"title":"2.4.7 提示注入：上下文安全的核心威胁","page":63,"found":true}],"agent-unit-15":[{"title":"2.5.1 Skills：领域能力的可组合单元","page":65,"found":true},{"title":"2.5.2 如何编写一份可用的 Skill","page":65,"found":true},{"title":"2.5.3 Skills 在上下文中的位置","page":66,"found":true}],"agent-unit-16":[{"title":"2.5.4 Skills 与工具的关系","page":68,"found":true},{"title":"2.6.1 Agent 状态栏的理论基础","page":69,"found":true},{"title":"2.6.2 Agent 状态栏的构成","page":70,"found":true},{"title":"2.6.3 Agent 状态栏在上下文中的具体位置","page":71,"found":true},{"title":"2.6.4 状态更新的两种实现与缓存代价","page":72,"found":true}],"agent-unit-17":[{"title":"2.7.1 为什么需要压缩：不只是长度问题","page":74,"found":true},{"title":"2.7.2 上下文学习的内部机制：检索而非推理","page":74,"found":true},{"title":"2.7.3 压缩与 KV Cache：看似矛盾，实则互补","page":75,"found":true},{"title":"2.7.4 生产级的分层压缩机制","page":76,"found":true},{"title":"2.7.5 压缩策略的设计原则","page":77,"found":true},{"title":"2.7.6 隔离优于压缩：子 Agent 上下文隔离","page":77,"found":true}],"agent-unit-20":[{"title":"3.1.1 记忆能力的评估：三层次框架","page":80,"found":true},{"title":"3.1.2 记忆的层次结构","page":81,"found":true},{"title":"3.1.3 用户记忆的四种存储格式","page":81,"found":true},{"title":"3.1.4 进阶知识表示形态：可执行代码","page":83,"found":true},{"title":"3.1.5 用户记忆的认知科学基础","page":84,"found":true},{"title":"3.1.6 记忆框架案例","page":85,"found":true},{"title":"3.1.7 记忆压缩与整理机制","page":86,"found":true},{"title":"3.1.8 隐私保护：日志脱敏","page":86,"found":false}],"agent-unit-21":[{"title":"3.2.1 文档分块（Chunking）","page":88,"found":true},{"title":"3.2.2 稠密嵌入：从词汇关联到语义理解","page":88,"found":true},{"title":"3.2.3 稀疏嵌入：精确匹配的关键词检索","page":90,"found":true},{"title":"3.2.4 混合检索：两全其美的艺术","page":93,"found":true}],"agent-unit-22":[{"title":"3.3.1 结构化索引：从信息检索到知识建模","page":95,"found":true},{"title":"3.3.2 文件系统范式：用目录结构组织知识","page":97,"found":true},{"title":"3.3.3 知识应该如何更新","page":98,"found":true},{"title":"3.3.4 智能体化 RAG：将知识检索工具化的范式转变","page":100,"found":true},{"title":"3.3.5 RAG 技巧：上下文感知检索","page":103,"found":true},{"title":"3.3.6 从数据集中提取深度知识：从信息检索到知识发现","page":105,"found":true},{"title":"3.3.7 前沿探索：多模态记忆","page":106,"found":false}],"agent-unit-26":[{"title":"4.2.1 能力的表达形式：专用工具、通用执行器与 Skill","page":110,"found":true},{"title":"4.2.2 工具描述的艺术","page":112,"found":true},{"title":"4.2.3 参数传递的保真性","page":112,"found":true}],"agent-unit-28":[{"title":"4.4.1 层次化组织与按需加载","page":115,"found":true},{"title":"4.4.2 模型原生的主动工具发现","page":116,"found":true}],"agent-unit-29":[{"title":"4.4.3 Skills：把工具发现变成“按需查阅”","page":119,"found":true},{"title":"4.5.1 多模态感知","page":120,"found":true}],"agent-unit-34":[{"title":"5.1.1 Coding 是 Agent 的基础能力","page":127,"found":true},{"title":"5.1.2 案例：从 Manus 到 OpenClaw——通用 Agent 的 Coding 内核","page":128,"found":true},{"title":"5.1.3 Coding Agent 的整体流程","page":129,"found":true},{"title":"5.1.4 Harness 工程在 Coding Agent 中的实践","page":131,"found":true},{"title":"5.1.5 故障与错误恢复","page":133,"found":true},{"title":"5.1.6 Coding Agent 的实现技巧","page":135,"found":true},{"title":"5.1.7 Coding Agent 中的搜索工具","page":137,"found":true},{"title":"5.1.8 Coding Agent 中的文件编辑工具","page":138,"found":true},{"title":"5.1.9 Coding Agent 的安全","page":139,"found":true}],"agent-unit-35":[{"title":"5.2.1 代码作为思考工具","page":141,"found":true},{"title":"5.2.2 代码作为业务规则的约束","page":142,"found":true},{"title":"5.2.3 代码驱动的多媒体生成","page":145,"found":true},{"title":"5.2.4 代码作为系统适配器","page":148,"found":true},{"title":"5.2.5 代码作为生成式 UI","page":150,"found":true},{"title":"5.2.6 代码创造代码：Agent 自举","page":154,"found":true}],"agent-unit-39":[{"title":"6.2.1 为什么需要异步","page":159,"found":true},{"title":"6.2.2 OpenClaw 的事件驱动机制实现","page":160,"found":true},{"title":"6.2.3 事件触发工具","page":161,"found":true},{"title":"6.2.4 用户沟通工具","page":162,"found":true},{"title":"6.2.5 虚拟身份与隔离执行环境","page":162,"found":true},{"title":"6.2.6 事件处理机制","page":163,"found":true},{"title":"6.2.7 如何让同步模型支持异步打断","page":166,"found":true},{"title":"6.2.8 深层矛盾与未来方向","page":167,"found":true}],"agent-unit-40":[{"title":"6.3.1 交互时序：从级联到全双工","page":170,"found":true},{"title":"6.3.2 范式一 · 级联流水线（Cascading）","page":170,"found":true},{"title":"6.3.3 范式二 · 端到端全模态模型（Omni）","page":172,"found":true},{"title":"6.3.4 范式三 · 全双工交互模型","page":173,"found":true},{"title":"6.3.5 认知时序：实时交互与深度思考","page":173,"found":true}],"agent-unit-41":[{"title":"6.3.6 更像人的语音合成","page":175,"found":true},{"title":"6.4.1 动作空间设计","page":176,"found":true},{"title":"6.4.2 视觉定位（Grounding）","page":177,"found":true},{"title":"6.4.3 能看动画、能听声音的 Computer Use Agent","page":179,"found":true},{"title":"6.4.4 Computer Use 的世界模型","page":179,"found":true}],"agent-unit-42":[{"title":"6.4.5 移动端：生态壁垒比技术更难","page":180,"found":true},{"title":"6.5.1 硬件与算法的分工","page":181,"found":true},{"title":"6.5.2 机器人控制的基本结构","page":182,"found":true},{"title":"6.5.3 长程规划与任务分解","page":182,"found":true},{"title":"6.5.4 VLA 控制","page":183,"found":true},{"title":"6.5.5 VLA 的局限","page":183,"found":true},{"title":"6.5.6 世界模型","page":184,"found":true}],"agent-unit-43":[{"title":"6.5.7 从仿真环境到真实机器人","page":185,"found":true}],"agent-unit-46":[{"title":"7.1.1 任务定义的四个组成部分","page":189,"found":true},{"title":"7.1.2 一次真实运行的轨迹","page":191,"found":true}],"agent-unit-47":[{"title":"7.2.1 技术奇观：用 Pass@k 看能力上限","page":192,"found":true}],"agent-unit-48":[{"title":"7.2.2 业务可靠性：关注 Pass^k","page":193,"found":true},{"title":"7.3.1 五个组成要素","page":193,"found":true},{"title":"7.3.2 人机交互型与工具调用型评估环境","page":193,"found":false}],"agent-unit-49":[{"title":"7.4.1 基准设计的横向对照","page":195,"found":true},{"title":"7.4.2 验证器","page":195,"found":true},{"title":"7.4.3 任务的难度划分","page":195,"found":true},{"title":"7.4.4 数据泄漏防范","page":196,"found":true},{"title":"7.4.5 质量控制与长期维护","page":196,"found":true}],"agent-unit-50":[{"title":"7.4.6 评估集的三个来源","page":197,"found":true},{"title":"7.5.1 LLM-as-a-Judge：自动化评估的核心","page":198,"found":true},{"title":"7.5.2 失败归因：从整条轨迹定位首个错误","page":202,"found":true},{"title":"7.5.3 端到端回归任务与轨迹前缀回归任务","page":205,"found":true},{"title":"7.5.4 配对比较与模型排名","page":206,"found":true}],"agent-unit-51":[{"title":"7.6.1 选型的关键维度","page":207,"found":true},{"title":"7.6.2 模型的行为策略","page":208,"found":true},{"title":"7.6.3 Agent 系统的成本分析","page":209,"found":true},{"title":"7.6.4 评估驱动的持续迭代","page":210,"found":true}],"agent-unit-54":[{"title":"7.9.1 读懂 Benchmark 报告：发现问题的艺术","page":213,"found":true},{"title":"7.9.2 从数据到假设：构建改进路线图","page":214,"found":true},{"title":"7.9.3 从结果到决策：数据驱动的权衡","page":214,"found":true},{"title":"7.9.4 持续迭代：从第一次改进到系统演化","page":214,"found":true}],"agent-unit-55":[{"title":"7.10.1 消融基础设施：理解每个特性的真实贡献","page":215,"found":true},{"title":"7.10.2 AB 测试方法论：区分机制与目标","page":215,"found":true},{"title":"7.10.3 双层特性开关系统","page":216,"found":true},{"title":"7.10.4 提示词敏感性评估","page":216,"found":true},{"title":"7.10.5 以隐私感知分析为评估基础","page":216,"found":true},{"title":"7.10.6 从外部到内部：评估思维的转变","page":216,"found":true}],"agent-unit-57":[{"title":"7.11.1 保真度权衡与领域随机化","page":218,"found":true}],"agent-unit-60":[{"title":"8.1.1 预训练在做什么：预测下一个词","page":221,"found":true},{"title":"8.1.2 Mid-training 的本质：在目标分布上继续学习","page":221,"found":true},{"title":"8.1.3 SFT 的本质：换了数据的“预测下一个词”","page":222,"found":true},{"title":"8.1.4 什么时候需要先补底座，再做 SFT/RL","page":222,"found":true},{"title":"8.1.5 SFT 与 RL 的本质区别","page":223,"found":true}],"agent-unit-61":[{"title":"8.2.1 Agent 与环境的交互","page":224,"found":true},{"title":"8.2.2 两种动作表示：经典 RL 设置与 LLM 的变长策略","page":226,"found":true}],"agent-unit-63":[{"title":"8.4.1 Mid-training 数据如何构造","page":234,"found":true}],"agent-unit-68":[{"title":"8.9.1 为什么 LLM RL 通常优先 On-Policy","page":243,"found":true}],"agent-unit-69":[{"title":"8.10.1 环境：模型练习的场地","page":245,"found":true},{"title":"8.10.2 造不出环境怎么办：让模型扮演环境","page":245,"found":true}],"agent-unit-70":[{"title":"8.10.3 环境、任务分布与评估隔离","page":246,"found":true},{"title":"8.11.1 多轮任务的核心挑战","page":246,"found":true},{"title":"8.11.2 工具调用：把环境带进 Agent","page":247,"found":true}],"agent-unit-71":[{"title":"8.12.1 奖励来自哪里：规则、人类偏好与模型评判","page":250,"found":true},{"title":"8.12.2 奖励在什么时候给：结果还是过程","page":251,"found":true},{"title":"8.12.3 奖励需要表达多少信息：标量、向量与生成式诊断","page":251,"found":true},{"title":"8.12.4 结果正确还不够：路径约束与 RLVP","page":251,"found":false}],"agent-unit-72":[{"title":"8.13.1 在轨蒸馏：让一次 rollout 产生密集监督","page":253,"found":true}],"agent-unit-73":[{"title":"8.13.2 没有更强的教师怎么办：On-Policy 自蒸馏","page":254,"found":true},{"title":"8.14.1 案例 1：Coding Agent 过早结束","page":255,"found":true},{"title":"8.14.2 案例 2：中文引号","page":255,"found":true}],"agent-unit-74":[{"title":"8.14.3 案例 3：编辑文件经常失败","page":256,"found":true}],"agent-unit-78":[{"title":"9.2.1 将经验沉淀为知识","page":263,"found":true},{"title":"9.2.2 将经验写成指令","page":264,"found":true},{"title":"9.2.3 将经验写成程序","page":266,"found":true},{"title":"9.2.4 将经验写入参数","page":268,"found":true},{"title":"9.2.5 从更新产物到更新“更新方法”","page":269,"found":true}],"agent-unit-79":[{"title":"9.3.1 可验证闭环的边界：当“完成”不等于“进步”","page":271,"found":true},{"title":"9.3.2 持续进化的安全边界","page":272,"found":true},{"title":"9.3.3 睡眠学习：整合、遗忘与能力保鲜","page":272,"found":true}],"agent-unit-82":[{"title":"10.1.1 维度一：上下文是否共享","page":275,"found":true}],"agent-unit-83":[{"title":"10.1.2 维度二：协作拓扑","page":276,"found":true}],"agent-unit-85":[{"title":"10.4.1 Agent 眼中的文件系统","page":279,"found":true},{"title":"10.4.2 Agent 间的通信与控制","page":281,"found":true},{"title":"10.4.3 对等协作模式：相互制衡与迭代改进","page":283,"found":true},{"title":"10.4.4 管理者模式：中心化协调","page":287,"found":true},{"title":"10.4.5 去中心化模式","page":293,"found":true}],"agent-unit-86":[{"title":"10.4.6 跨组织协作：A2A 协议","page":296,"found":true},{"title":"10.5.1 失败模式一：共享文件系统的并发冲突","page":297,"found":true},{"title":"10.5.2 失败模式二：错误的级联放大","page":297,"found":true},{"title":"10.5.3 失败模式三：同质趋同","page":297,"found":true},{"title":"10.5.4 失败模式四：互相扯皮","page":297,"found":true}],"agent-unit-87":[{"title":"10.5.5 失败模式五：循环失控","page":298,"found":true},{"title":"10.5.6 失败模式六：理解债与认知投降","page":298,"found":true},{"title":"10.6.1 斯坦福 AI 小镇：生成式 Agent 的社会模拟","page":298,"found":true},{"title":"10.6.2 Agentopia：十年尺度的长期生活模拟","page":300,"found":true},{"title":"10.6.3 Moltbook：当 Agent 拥有自己的社交网络","page":301,"found":true},{"title":"10.6.4 从虚拟社会到经济竞争：Vending-Bench Arena","page":301,"found":true},{"title":"10.6.5 Agent 经济：Pinchwork 与 RentAHuman","page":302,"found":true},{"title":"10.6.6 信息不对称下的策略博弈：狼人杀","page":302,"found":true}]},"handbook":{"handbook-unit-1":[{"title":"第一章 总 则","page":1,"found":true},{"title":"第二章 学生的权利与义务","page":1,"found":true},{"title":"第三章 学籍管理","page":1,"found":true},{"title":"第一节 入学与注册","page":1,"found":true},{"title":"第二节 考核与成绩记载","page":1,"found":true},{"title":"第三节 转专业与转学","page":1,"found":true},{"title":"第四节 休学与复学","page":1,"found":true},{"title":"第六节 毕业与结业","page":1,"found":true},{"title":"第七节 学业证书管理","page":1,"found":true},{"title":"第四章 校园秩序与课外活动","page":1,"found":true},{"title":"第五章 奖励与处分","page":1,"found":true},{"title":"第六章 学生申诉","page":1,"found":true},{"title":"第七章 附 则","page":1,"found":true}],"handbook-unit-2":[{"title":"第一章 总则","page":13,"found":true},{"title":"第二章 处罚的种类和适用","page":13,"found":true},{"title":"第三章 违反治安管理的行为和处罚","page":13,"found":true},{"title":"第一节 扰乱公共秩序的行为和处罚","page":13,"found":true},{"title":"第二节 妨害公共安全的行为和处罚","page":13,"found":true},{"title":"第三节 侵犯人身权利、财产权利的行为和处罚","page":13,"found":true},{"title":"第四节 妨害社会管理的行为和处罚","page":13,"found":true},{"title":"第四章 处罚程序","page":13,"found":true},{"title":"第一节 调查","page":13,"found":true},{"title":"第二节 决定","page":13,"found":true},{"title":"第三节 执行","page":13,"found":true},{"title":"第五章 执法监督","page":13,"found":true},{"title":"第六章 附则","page":13,"found":true}],"handbook-unit-4":[{"title":"第一章 总 则","page":45,"found":true},{"title":"第二章 违规行为的认定与处理","page":45,"found":true},{"title":"第三章 违规行为认定与处理程序","page":45,"found":true},{"title":"第四章 附 则","page":45,"found":true}],"handbook-unit-5":[{"title":"第一章 总 则","page":53,"found":true},{"title":"第二章 注册登记","page":53,"found":true},{"title":"第三章 指导教师","page":53,"found":true},{"title":"第四章 组织建设","page":53,"found":true},{"title":"第五章 活动管理","page":53,"found":true},{"title":"第六章 强化领导","page":53,"found":true},{"title":"第七章 附 则","page":53,"found":true}],"handbook-unit-6":[{"title":"第一章 总 则","page":59,"found":true},{"title":"第二章 推荐对象和推荐条件","page":59,"found":true},{"title":"第三章 “推优”工作程序","page":59,"found":true},{"title":"第四章 其 他","page":59,"found":true}],"handbook-unit-7":[{"title":"第一章 总 则","page":63,"found":true},{"title":"第二章 学生的权利与义务","page":63,"found":true},{"title":"第三章 学籍管理","page":63,"found":true},{"title":"第一节 入学与注册","page":63,"found":true},{"title":"第二节 学制与学习年限","page":63,"found":true},{"title":"第三节 考核与成绩记载","page":63,"found":true},{"title":"第四节 专业确认、转专业与转学","page":63,"found":true},{"title":"第五节 休学与复学","page":63,"found":true},{"title":"第七节 毕业、结业","page":63,"found":true},{"title":"第八节 学业证书管理","page":63,"found":true},{"title":"第四章 校园秩序与课外活动","page":63,"found":true},{"title":"第五章 奖励、处分与申诉","page":63,"found":true},{"title":"第六章 附 则","page":63,"found":true}],"handbook-unit-8":[{"title":"第一章 总 则","page":76,"found":true},{"title":"第二章 入学与注册","page":76,"found":true},{"title":"第三章 学制与学习年限","page":76,"found":true},{"title":"第四章 考核与成绩记载","page":76,"found":true},{"title":"第五章 学业警示","page":76,"found":true},{"title":"第六章 跳级、降级","page":76,"found":true},{"title":"第七章 专业确认、转专业","page":76,"found":true},{"title":"第八章 转 学","page":76,"found":true},{"title":"第九章 休学与复学","page":76,"found":true},{"title":"第十章 退 学","page":76,"found":true},{"title":"第十一章 毕业、结业","page":76,"found":true},{"title":"第十二章 学业证书管理","page":76,"found":true},{"title":"第十三章 附 则","page":76,"found":true}],"handbook-unit-9":[{"title":"第一章 总 则","page":87,"found":true},{"title":"第二章 学士学位","page":87,"found":true},{"title":"第三章 硕士学位","page":87,"found":true},{"title":"第四章 博士学位","page":87,"found":true},{"title":"第五章 名誉博士学位","page":87,"found":true},{"title":"第六章 其它","page":87,"found":true}],"handbook-unit-10":[{"title":"第一章 总 则","page":98,"found":true},{"title":"第二章 成绩评定、记载、认定与发布","page":98,"found":true},{"title":"第三章 成绩异议处理","page":98,"found":true},{"title":"第四章 成绩修改流程","page":98,"found":true},{"title":"第五章 附 则","page":98,"found":true}],"handbook-unit-11":[{"title":"第一章 总 则","page":101,"found":true},{"title":"第五章 课程成绩考评","page":101,"found":true},{"title":"第六章 违纪、作弊的认定与处理","page":101,"found":true},{"title":"第七章 附 则","page":101,"found":true}],"handbook-unit-12":[{"title":"第一章 总 则","page":105,"found":true},{"title":"第二章 专业设置及基本教学要求","page":105,"found":true},{"title":"第三章 可申请学位辅修专业其他教学要求","page":105,"found":true},{"title":"第四章 不可申请学位辅修专业其他教学要求","page":105,"found":true},{"title":"第五章 附 则","page":105,"found":true}],"handbook-unit-15":[{"title":"第一章 总 则","page":112,"found":true},{"title":"第二章 组织领导","page":112,"found":true},{"title":"第三章 名额分配原则","page":112,"found":true},{"title":"第四章 推荐条件","page":112,"found":true},{"title":"第五章 工作程序与监督","page":112,"found":true},{"title":"第六章 附 则","page":112,"found":true}],"handbook-unit-16":[{"title":"第二章 实习目的和要求","page":116,"found":true},{"title":"第五章 实习的组织与管理","page":116,"found":true},{"title":"第六章 实习考核和成绩评定","page":116,"found":true},{"title":"第七章 实习工作流程","page":116,"found":true},{"title":"第九章 附 则","page":116,"found":true}],"handbook-unit-17":[{"title":"第一章 总 则","page":119,"found":true},{"title":"第二章 目的与要求","page":119,"found":true},{"title":"第三章 选题原则","page":119,"found":true},{"title":"第四章 工作程序","page":119,"found":true},{"title":"第五章 答辩工作","page":119,"found":true},{"title":"第六章 其他","page":119,"found":true},{"title":"第七章 附 则","page":119,"found":true}],"handbook-unit-20":[{"title":"第一章 适用范围","page":131,"found":true},{"title":"第二章 申 请","page":131,"found":true},{"title":"第三章 确定交流学习计划","page":131,"found":true},{"title":"第四章 审 批","page":131,"found":true},{"title":"第五章 成绩记录与管理","page":131,"found":true},{"title":"第六章 其 他","page":131,"found":true}],"handbook-unit-21":[{"title":"第一章 总 则","page":134,"found":true},{"title":"第二章 资助条件","page":134,"found":true},{"title":"第三章 资助内容","page":134,"found":true},{"title":"第四章 资助标准","page":134,"found":true},{"title":"第五章 其他说明","page":134,"found":true},{"title":"第六章 附 则","page":134,"found":true}],"handbook-unit-23":[{"title":"第一章 总 则","page":139,"found":true},{"title":"第二章 个人奖项","page":139,"found":true},{"title":"第三章 集体奖项","page":139,"found":true},{"title":"第四章 评奖比例与流程","page":139,"found":true},{"title":"第五章 附 则","page":139,"found":true}],"handbook-unit-24":[{"title":"第一章 总 则","page":144,"found":true},{"title":"第二章 评选条件","page":144,"found":true},{"title":"第三章 评选名额","page":144,"found":true},{"title":"第四章 评选程序","page":144,"found":true},{"title":"第五章 附 则","page":144,"found":true}],"handbook-unit-25":[{"title":"第一章 总 则","page":147,"found":true},{"title":"第二章 处分的种类和适用","page":147,"found":true},{"title":"第三章 违反纪律行为的认定和处分","page":147,"found":true},{"title":"第一节 危害国家安全、公共安全的行为","page":147,"found":true},{"title":"第二节 侵犯人身权利的行为","page":147,"found":true},{"title":"第三节 侵犯公私财产的行为","page":147,"found":true},{"title":"第四节 学术不端、违反学习纪律的行为","page":147,"found":true},{"title":"第五节 其他破坏社会、学校管理秩序的行为","page":147,"found":true},{"title":"第四章 处分的决定和程序","page":147,"found":true},{"title":"第五章 附 则","page":147,"found":true}],"handbook-unit-26":[{"title":"第一章 总 则","page":158,"found":true},{"title":"第二章 申诉处理机构","page":158,"found":true},{"title":"第三章 申诉的处理","page":158,"found":true},{"title":"第四章 听证程序","page":158,"found":true},{"title":"第五章 附 则","page":158,"found":true}],"handbook-unit-27":[{"title":"第一章 总 则","page":163,"found":true},{"title":"第二章 学生活动申请与审批","page":163,"found":true},{"title":"第三章 学生活动场地的申请与审批","page":163,"found":true},{"title":"第四章 学生活动宣传品的申请与审批","page":163,"found":true},{"title":"第五章 学生新媒体账号管理","page":163,"found":true},{"title":"第六章 处罚及其他","page":163,"found":true},{"title":"第七章 附 则","page":163,"found":true}],"handbook-unit-30":[{"title":"第一章 总 则","page":175,"found":true},{"title":"第二章 经费管理与使用","page":175,"found":true},{"title":"第三章 申请、审批与发放","page":175,"found":true},{"title":"第四章 附 则","page":175,"found":true}],"handbook-unit-31":[{"title":"第一章 总 则","page":177,"found":true},{"title":"第二章 评选标准、范围","page":177,"found":true},{"title":"第三章 评选条件","page":177,"found":true},{"title":"第四章 申请及评审程序","page":177,"found":true},{"title":"第五章 管理与发放","page":177,"found":true},{"title":"第六章 附 则","page":177,"found":true}],"handbook-unit-32":[{"title":"第一章 总体原则","page":181,"found":true},{"title":"第二章 组织机构和管理体制","page":181,"found":true},{"title":"第三章 家庭经济困难学生的认定","page":181,"found":true},{"title":"第四章 资助体系的具体构成","page":181,"found":true},{"title":"第五章 各资助项目间的关联","page":181,"found":true},{"title":"第六章 院级奖助学金的管理","page":181,"found":true},{"title":"第七章 其 它","page":181,"found":true}],"handbook-unit-33":[{"title":"第一章 总 则","page":188,"found":true},{"title":"第二章 认定机构","page":188,"found":true},{"title":"第三章 认定标准","page":188,"found":true},{"title":"第四章 认定程序","page":188,"found":true},{"title":"第五章 认定工作的监督检查","page":188,"found":true},{"title":"第六章 附 则","page":188,"found":true}],"handbook-unit-35":[{"title":"第一章 总 则","page":195,"found":true},{"title":"第二章 适应范围","page":195,"found":true},{"title":"第三章 申请条件","page":195,"found":true},{"title":"第四章 申请国家助学贷款的种类、额度和期限","page":195,"found":true},{"title":"第五章 申请国家助学贷款程序","page":195,"found":true},{"title":"第六章 国家助学贷款的偿还","page":195,"found":true},{"title":"第七章 国家助学贷款的管理","page":195,"found":true},{"title":"第八章 管理机构及职责","page":195,"found":true},{"title":"第九章 附 则","page":195,"found":true}],"handbook-unit-36":[{"title":"第一章 总 则","page":200,"found":true},{"title":"第二章 资助范围和条件","page":200,"found":true},{"title":"第三章 申请及评审程序","page":200,"found":true},{"title":"第四章 相关事宜","page":200,"found":true}],"handbook-unit-37":[{"title":"第一章 总 则","page":203,"found":true},{"title":"第二章 岗位设立","page":203,"found":true},{"title":"第三章 招聘与录用","page":203,"found":true},{"title":"第四章 酬金发放","page":203,"found":true},{"title":"第五章 附 则","page":203,"found":true}],"handbook-unit-38":[{"title":"第一章 总 则","page":206,"found":true},{"title":"第二章 管理机制","page":206,"found":true},{"title":"第三章 应征入伍基本条件","page":206,"found":true},{"title":"第四章 应征入伍优待政策","page":206,"found":true},{"title":"第五章 入伍程序","page":206,"found":true},{"title":"第六章 报到复学","page":206,"found":true},{"title":"第七章 附 则","page":206,"found":true}],"handbook-unit-39":[{"title":"第一章 总 则","page":209,"found":true},{"title":"第二章 标准及年限","page":209,"found":true},{"title":"第三章 申请与审批程序","page":209,"found":true},{"title":"第四章 相关事宜","page":209,"found":true}],"handbook-unit-40":[{"title":"第一章 总 则","page":213,"found":true},{"title":"第二章 管理机构","page":213,"found":true},{"title":"第三章 条件与设施","page":213,"found":true},{"title":"第四章 住宿、调宿、退宿","page":213,"found":true},{"title":"第五章 住宿费用","page":213,"found":true},{"title":"第六章 安全管理","page":213,"found":true},{"title":"第七章 卫生管理","page":213,"found":true},{"title":"第八章 水电管理","page":213,"found":true},{"title":"第九章 附 则","page":213,"found":true}],"handbook-unit-43":[{"title":"第一章 总 则","page":227,"found":true},{"title":"第二章 组织体系","page":227,"found":true},{"title":"第三章 领导职责","page":227,"found":true},{"title":"第四章 安全生产管理人员职责","page":227,"found":true},{"title":"第五章 作业人员职责","page":227,"found":true},{"title":"第六章 安全生产措施与保障","page":227,"found":true},{"title":"第七章 安全生产监督检查","page":227,"found":true},{"title":"第八章 事故应急救援与调查处理","page":227,"found":true},{"title":"第九章 安全生产奖励与惩处","page":227,"found":true},{"title":"第十章 附 则","page":227,"found":true}],"handbook-unit-44":[{"title":"第一章 总 则","page":236,"found":true},{"title":"第二章 学生参加实验享有的安全方面的权利","page":236,"found":true},{"title":"第三章 学生参加实验应尽的安全方面的义务","page":236,"found":true},{"title":"第四章 违规责任追究","page":236,"found":true},{"title":"第五章 安全奖惩办法","page":236,"found":true},{"title":"第六章 附 则","page":236,"found":true}]},"military":{"military-day-1":[{"title":"单选题 1–30（30 题）","page":null,"found":true,"section":"单选题","first":1}],"military-day-2":[{"title":"单选题 31–60（30 题）","page":null,"found":true,"section":"单选题","first":31}],"military-day-3":[{"title":"单选题 61–80（20 题）","page":null,"found":true,"section":"单选题","first":61},{"title":"多选题 81–90（9 题）","page":null,"found":true,"section":"多选题","first":81}],"military-day-4":[{"title":"多选题 91–120（30 题）","page":null,"found":true,"section":"多选题","first":91}],"military-day-5":[{"title":"多选题 121–150（30 题）","page":null,"found":true,"section":"多选题","first":121}],"military-day-6":[{"title":"判断题 151–180（28 题）","page":null,"found":true,"section":"判断题","first":151}],"military-day-7":[{"title":"判断题 181–200（20 题）","page":null,"found":true,"section":"判断题","first":181}]}}
+{
+  "agent": {
+    "agent-unit-6": [
+      {
+        "title": "1.1.1 观察空间与动作空间：模型与世界的接口",
+        "page": 16,
+        "found": true
+      },
+      {
+        "title": "1.1.2 工具：Agent 的手脚",
+        "page": 17,
+        "found": true
+      },
+      {
+        "title": "1.1.3 LLM：Agent 的大脑",
+        "page": 19,
+        "found": true
+      },
+      {
+        "title": "1.1.4 上下文：Agent 的眼睛",
+        "page": 20,
+        "found": true
+      },
+      {
+        "title": "1.1.5 ReAct 循环",
+        "page": 22,
+        "found": true
+      }
+    ],
+    "agent-unit-7": [
+      {
+        "title": "1.2.1 从提示工程到 Loop 工程：工程范式的演进",
+        "page": 28,
+        "found": true
+      },
+      {
+        "title": "1.2.2 构建有效 Agent 的核心原则",
+        "page": 28,
+        "found": true
+      },
+      {
+        "title": "1.2.3 如何选择模型",
+        "page": 29,
+        "found": true
+      },
+      {
+        "title": "1.2.4 编排模式：工作流与自主",
+        "page": 29,
+        "found": true
+      },
+      {
+        "title": "1.2.5 护栏与安全性",
+        "page": 33,
+        "found": true
+      },
+      {
+        "title": "1.2.6 Harness 五要素与「构建」部分的对应",
+        "page": 34,
+        "found": true
+      }
+    ],
+    "agent-unit-12": [
+      {
+        "title": "2.2.1 消息的四种角色",
+        "page": 40,
+        "found": true
+      },
+      {
+        "title": "2.2.2 单轮对话：最简单的 API 调用",
+        "page": 40,
+        "found": true
+      },
+      {
+        "title": "2.2.3 带工具调用的多轮交互：Agent 的核心循环",
+        "page": 41,
+        "found": true
+      },
+      {
+        "title": "2.2.4 用代码实现 Agent 的核心循环",
+        "page": 46,
+        "found": true
+      },
+      {
+        "title": "2.2.5 从 API 视角看上下文的构成",
+        "page": 48,
+        "found": true
+      }
+    ],
+    "agent-unit-13": [
+      {
+        "title": "2.3.1 从 API 消息到模型 Token：Chat Template",
+        "page": 54,
+        "found": true
+      },
+      {
+        "title": "2.3.2 KV Cache 的原理与约束",
+        "page": 56,
+        "found": true
+      },
+      {
+        "title": "2.3.3 KV Cache 与 Prompt Cache：两个层级的缓存",
+        "page": 57,
+        "found": true
+      },
+      {
+        "title": "2.3.4 缓存作为架构约束",
+        "page": 57,
+        "found": true
+      },
+      {
+        "title": "2.3.5 KV Cache 未必是一次性的：可编辑、可组合的“笔记”",
+        "page": 58,
+        "found": true
+      }
+    ],
+    "agent-unit-14": [
+      {
+        "title": "2.4.1 语气与风格：系统提示词的“人格”",
+        "page": 59,
+        "found": true
+      },
+      {
+        "title": "2.4.2 结构化提示：系统提示词的“格式”",
+        "page": 59,
+        "found": true
+      },
+      {
+        "title": "2.4.3 流程驱动 vs 规则堆砌：系统提示词的“组织方式”",
+        "page": 60,
+        "found": true
+      },
+      {
+        "title": "2.4.4 业务规则细化：系统提示词的“内容”",
+        "page": 60,
+        "found": true
+      },
+      {
+        "title": "2.4.5 Few-shot 示例：何时给模型看例子",
+        "page": 61,
+        "found": true
+      },
+      {
+        "title": "2.4.6 工具定义的设计",
+        "page": 61,
+        "found": true
+      },
+      {
+        "title": "2.4.7 提示注入：上下文安全的核心威胁",
+        "page": 63,
+        "found": true
+      }
+    ],
+    "agent-unit-15": [
+      {
+        "title": "2.5.1 Skills：领域能力的可组合单元",
+        "page": 65,
+        "found": true
+      },
+      {
+        "title": "2.5.2 如何编写一份可用的 Skill",
+        "page": 65,
+        "found": true
+      },
+      {
+        "title": "2.5.3 Skills 在上下文中的位置",
+        "page": 66,
+        "found": true
+      }
+    ],
+    "agent-unit-16": [
+      {
+        "title": "2.5.4 Skills 与工具的关系",
+        "page": 68,
+        "found": true
+      },
+      {
+        "title": "2.6.1 Agent 状态栏的理论基础",
+        "page": 69,
+        "found": true
+      },
+      {
+        "title": "2.6.2 Agent 状态栏的构成",
+        "page": 70,
+        "found": true
+      },
+      {
+        "title": "2.6.3 Agent 状态栏在上下文中的具体位置",
+        "page": 71,
+        "found": true
+      },
+      {
+        "title": "2.6.4 状态更新的两种实现与缓存代价",
+        "page": 72,
+        "found": true
+      }
+    ],
+    "agent-unit-17": [
+      {
+        "title": "2.7.1 为什么需要压缩：不只是长度问题",
+        "page": 74,
+        "found": true
+      },
+      {
+        "title": "2.7.2 上下文学习的内部机制：检索而非推理",
+        "page": 74,
+        "found": true
+      },
+      {
+        "title": "2.7.3 压缩与 KV Cache：看似矛盾，实则互补",
+        "page": 75,
+        "found": true
+      },
+      {
+        "title": "2.7.4 生产级的分层压缩机制",
+        "page": 76,
+        "found": true
+      },
+      {
+        "title": "2.7.5 压缩策略的设计原则",
+        "page": 77,
+        "found": true
+      },
+      {
+        "title": "2.7.6 隔离优于压缩：子 Agent 上下文隔离",
+        "page": 77,
+        "found": true
+      }
+    ],
+    "agent-unit-20": [
+      {
+        "title": "3.1.1 记忆能力的评估：三层次框架",
+        "page": 80,
+        "found": true
+      },
+      {
+        "title": "3.1.2 记忆的层次结构",
+        "page": 81,
+        "found": true
+      },
+      {
+        "title": "3.1.3 用户记忆的四种存储格式",
+        "page": 81,
+        "found": true
+      },
+      {
+        "title": "3.1.4 进阶知识表示形态：可执行代码",
+        "page": 83,
+        "found": true
+      },
+      {
+        "title": "3.1.5 用户记忆的认知科学基础",
+        "page": 84,
+        "found": true
+      },
+      {
+        "title": "3.1.6 记忆框架案例",
+        "page": 85,
+        "found": true
+      },
+      {
+        "title": "3.1.7 记忆压缩与整理机制",
+        "page": 86,
+        "found": true
+      },
+      {
+        "title": "3.1.8 隐私保护：日志脱敏",
+        "page": 86,
+        "found": false
+      }
+    ],
+    "agent-unit-21": [
+      {
+        "title": "3.2.1 文档分块（Chunking）",
+        "page": 88,
+        "found": true
+      },
+      {
+        "title": "3.2.2 稠密嵌入：从词汇关联到语义理解",
+        "page": 88,
+        "found": true
+      },
+      {
+        "title": "3.2.3 稀疏嵌入：精确匹配的关键词检索",
+        "page": 90,
+        "found": true
+      },
+      {
+        "title": "3.2.4 混合检索：两全其美的艺术",
+        "page": 93,
+        "found": true
+      }
+    ],
+    "agent-unit-22": [
+      {
+        "title": "3.3.1 结构化索引：从信息检索到知识建模",
+        "page": 95,
+        "found": true
+      },
+      {
+        "title": "3.3.2 文件系统范式：用目录结构组织知识",
+        "page": 97,
+        "found": true
+      },
+      {
+        "title": "3.3.3 知识应该如何更新",
+        "page": 98,
+        "found": true
+      },
+      {
+        "title": "3.3.4 智能体化 RAG：将知识检索工具化的范式转变",
+        "page": 100,
+        "found": true
+      },
+      {
+        "title": "3.3.5 RAG 技巧：上下文感知检索",
+        "page": 103,
+        "found": true
+      },
+      {
+        "title": "3.3.6 从数据集中提取深度知识：从信息检索到知识发现",
+        "page": 105,
+        "found": true
+      },
+      {
+        "title": "3.3.7 前沿探索：多模态记忆",
+        "page": 106,
+        "found": false
+      }
+    ],
+    "agent-unit-26": [
+      {
+        "title": "4.2.1 能力的表达形式：专用工具、通用执行器与 Skill",
+        "page": 110,
+        "found": true
+      },
+      {
+        "title": "4.2.2 工具描述的艺术",
+        "page": 112,
+        "found": true
+      },
+      {
+        "title": "4.2.3 参数传递的保真性",
+        "page": 112,
+        "found": true
+      }
+    ],
+    "agent-unit-28": [
+      {
+        "title": "4.4.1 层次化组织与按需加载",
+        "page": 115,
+        "found": true
+      },
+      {
+        "title": "4.4.2 模型原生的主动工具发现",
+        "page": 116,
+        "found": true
+      }
+    ],
+    "agent-unit-29": [
+      {
+        "title": "4.4.3 Skills：把工具发现变成“按需查阅”",
+        "page": 119,
+        "found": true
+      },
+      {
+        "title": "4.5.1 多模态感知",
+        "page": 120,
+        "found": true
+      }
+    ],
+    "agent-unit-34": [
+      {
+        "title": "5.1.1 Coding 是 Agent 的基础能力",
+        "page": 127,
+        "found": true
+      },
+      {
+        "title": "5.1.2 案例：从 Manus 到 OpenClaw——通用 Agent 的 Coding 内核",
+        "page": 128,
+        "found": true
+      },
+      {
+        "title": "5.1.3 Coding Agent 的整体流程",
+        "page": 129,
+        "found": true
+      },
+      {
+        "title": "5.1.4 Harness 工程在 Coding Agent 中的实践",
+        "page": 131,
+        "found": true
+      },
+      {
+        "title": "5.1.5 故障与错误恢复",
+        "page": 133,
+        "found": true
+      },
+      {
+        "title": "5.1.6 Coding Agent 的实现技巧",
+        "page": 135,
+        "found": true
+      },
+      {
+        "title": "5.1.7 Coding Agent 中的搜索工具",
+        "page": 137,
+        "found": true
+      },
+      {
+        "title": "5.1.8 Coding Agent 中的文件编辑工具",
+        "page": 138,
+        "found": true
+      },
+      {
+        "title": "5.1.9 Coding Agent 的安全",
+        "page": 139,
+        "found": true
+      }
+    ],
+    "agent-unit-35": [
+      {
+        "title": "5.2.1 代码作为思考工具",
+        "page": 141,
+        "found": true
+      },
+      {
+        "title": "5.2.2 代码作为业务规则的约束",
+        "page": 142,
+        "found": true
+      },
+      {
+        "title": "5.2.3 代码驱动的多媒体生成",
+        "page": 145,
+        "found": true
+      },
+      {
+        "title": "5.2.4 代码作为系统适配器",
+        "page": 148,
+        "found": true
+      },
+      {
+        "title": "5.2.5 代码作为生成式 UI",
+        "page": 150,
+        "found": true
+      },
+      {
+        "title": "5.2.6 代码创造代码：Agent 自举",
+        "page": 154,
+        "found": true
+      }
+    ],
+    "agent-unit-39": [
+      {
+        "title": "6.2.1 为什么需要异步",
+        "page": 159,
+        "found": true
+      },
+      {
+        "title": "6.2.2 OpenClaw 的事件驱动机制实现",
+        "page": 160,
+        "found": true
+      },
+      {
+        "title": "6.2.3 事件触发工具",
+        "page": 161,
+        "found": true
+      },
+      {
+        "title": "6.2.4 用户沟通工具",
+        "page": 162,
+        "found": true
+      },
+      {
+        "title": "6.2.5 虚拟身份与隔离执行环境",
+        "page": 162,
+        "found": true
+      },
+      {
+        "title": "6.2.6 事件处理机制",
+        "page": 163,
+        "found": true
+      },
+      {
+        "title": "6.2.7 如何让同步模型支持异步打断",
+        "page": 166,
+        "found": true
+      },
+      {
+        "title": "6.2.8 深层矛盾与未来方向",
+        "page": 167,
+        "found": true
+      }
+    ],
+    "agent-unit-40": [
+      {
+        "title": "6.3.1 交互时序：从级联到全双工",
+        "page": 170,
+        "found": true
+      },
+      {
+        "title": "6.3.2 范式一 · 级联流水线（Cascading）",
+        "page": 170,
+        "found": true
+      },
+      {
+        "title": "6.3.3 范式二 · 端到端全模态模型（Omni）",
+        "page": 172,
+        "found": true
+      },
+      {
+        "title": "6.3.4 范式三 · 全双工交互模型",
+        "page": 173,
+        "found": true
+      },
+      {
+        "title": "6.3.5 认知时序：实时交互与深度思考",
+        "page": 173,
+        "found": true
+      }
+    ],
+    "agent-unit-41": [
+      {
+        "title": "6.3.6 更像人的语音合成",
+        "page": 175,
+        "found": true
+      },
+      {
+        "title": "6.4.1 动作空间设计",
+        "page": 176,
+        "found": true
+      },
+      {
+        "title": "6.4.2 视觉定位（Grounding）",
+        "page": 177,
+        "found": true
+      },
+      {
+        "title": "6.4.3 能看动画、能听声音的 Computer Use Agent",
+        "page": 179,
+        "found": true
+      },
+      {
+        "title": "6.4.4 Computer Use 的世界模型",
+        "page": 179,
+        "found": true
+      }
+    ],
+    "agent-unit-42": [
+      {
+        "title": "6.4.5 移动端：生态壁垒比技术更难",
+        "page": 180,
+        "found": true
+      },
+      {
+        "title": "6.5.1 硬件与算法的分工",
+        "page": 181,
+        "found": true
+      },
+      {
+        "title": "6.5.2 机器人控制的基本结构",
+        "page": 182,
+        "found": true
+      },
+      {
+        "title": "6.5.3 长程规划与任务分解",
+        "page": 182,
+        "found": true
+      },
+      {
+        "title": "6.5.4 VLA 控制",
+        "page": 183,
+        "found": true
+      },
+      {
+        "title": "6.5.5 VLA 的局限",
+        "page": 183,
+        "found": true
+      },
+      {
+        "title": "6.5.6 世界模型",
+        "page": 184,
+        "found": true
+      }
+    ],
+    "agent-unit-43": [
+      {
+        "title": "6.5.7 从仿真环境到真实机器人",
+        "page": 185,
+        "found": true
+      }
+    ],
+    "agent-unit-46": [
+      {
+        "title": "7.1.1 任务定义的四个组成部分",
+        "page": 189,
+        "found": true
+      },
+      {
+        "title": "7.1.2 一次真实运行的轨迹",
+        "page": 191,
+        "found": true
+      }
+    ],
+    "agent-unit-47": [
+      {
+        "title": "7.2.1 技术奇观：用 Pass@k 看能力上限",
+        "page": 192,
+        "found": true
+      }
+    ],
+    "agent-unit-48": [
+      {
+        "title": "7.2.2 业务可靠性：关注 Pass^k",
+        "page": 193,
+        "found": true
+      },
+      {
+        "title": "7.3.1 五个组成要素",
+        "page": 193,
+        "found": true
+      },
+      {
+        "title": "7.3.2 人机交互型与工具调用型评估环境",
+        "page": 193,
+        "found": false
+      }
+    ],
+    "agent-unit-49": [
+      {
+        "title": "7.4.1 基准设计的横向对照",
+        "page": 195,
+        "found": true
+      },
+      {
+        "title": "7.4.2 验证器",
+        "page": 195,
+        "found": true
+      },
+      {
+        "title": "7.4.3 任务的难度划分",
+        "page": 195,
+        "found": true
+      },
+      {
+        "title": "7.4.4 数据泄漏防范",
+        "page": 196,
+        "found": true
+      },
+      {
+        "title": "7.4.5 质量控制与长期维护",
+        "page": 196,
+        "found": true
+      }
+    ],
+    "agent-unit-50": [
+      {
+        "title": "7.4.6 评估集的三个来源",
+        "page": 197,
+        "found": true
+      },
+      {
+        "title": "7.5.1 LLM-as-a-Judge：自动化评估的核心",
+        "page": 198,
+        "found": true
+      },
+      {
+        "title": "7.5.2 失败归因：从整条轨迹定位首个错误",
+        "page": 202,
+        "found": true
+      },
+      {
+        "title": "7.5.3 端到端回归任务与轨迹前缀回归任务",
+        "page": 205,
+        "found": true
+      },
+      {
+        "title": "7.5.4 配对比较与模型排名",
+        "page": 206,
+        "found": true
+      }
+    ],
+    "agent-unit-51": [
+      {
+        "title": "7.6.1 选型的关键维度",
+        "page": 207,
+        "found": true
+      },
+      {
+        "title": "7.6.2 模型的行为策略",
+        "page": 208,
+        "found": true
+      },
+      {
+        "title": "7.6.3 Agent 系统的成本分析",
+        "page": 209,
+        "found": true
+      },
+      {
+        "title": "7.6.4 评估驱动的持续迭代",
+        "page": 210,
+        "found": true
+      }
+    ],
+    "agent-unit-54": [
+      {
+        "title": "7.9.1 读懂 Benchmark 报告：发现问题的艺术",
+        "page": 213,
+        "found": true
+      },
+      {
+        "title": "7.9.2 从数据到假设：构建改进路线图",
+        "page": 214,
+        "found": true
+      },
+      {
+        "title": "7.9.3 从结果到决策：数据驱动的权衡",
+        "page": 214,
+        "found": true
+      },
+      {
+        "title": "7.9.4 持续迭代：从第一次改进到系统演化",
+        "page": 214,
+        "found": true
+      }
+    ],
+    "agent-unit-55": [
+      {
+        "title": "7.10.1 消融基础设施：理解每个特性的真实贡献",
+        "page": 215,
+        "found": true
+      },
+      {
+        "title": "7.10.2 AB 测试方法论：区分机制与目标",
+        "page": 215,
+        "found": true
+      },
+      {
+        "title": "7.10.3 双层特性开关系统",
+        "page": 216,
+        "found": true
+      },
+      {
+        "title": "7.10.4 提示词敏感性评估",
+        "page": 216,
+        "found": true
+      },
+      {
+        "title": "7.10.5 以隐私感知分析为评估基础",
+        "page": 216,
+        "found": true
+      },
+      {
+        "title": "7.10.6 从外部到内部：评估思维的转变",
+        "page": 216,
+        "found": true
+      }
+    ],
+    "agent-unit-57": [
+      {
+        "title": "7.11.1 保真度权衡与领域随机化",
+        "page": 218,
+        "found": true
+      }
+    ],
+    "agent-unit-60": [
+      {
+        "title": "8.1.1 预训练在做什么：预测下一个词",
+        "page": 221,
+        "found": true
+      },
+      {
+        "title": "8.1.2 Mid-training 的本质：在目标分布上继续学习",
+        "page": 221,
+        "found": true
+      },
+      {
+        "title": "8.1.3 SFT 的本质：换了数据的“预测下一个词”",
+        "page": 222,
+        "found": true
+      },
+      {
+        "title": "8.1.4 什么时候需要先补底座，再做 SFT/RL",
+        "page": 222,
+        "found": true
+      },
+      {
+        "title": "8.1.5 SFT 与 RL 的本质区别",
+        "page": 223,
+        "found": true
+      }
+    ],
+    "agent-unit-61": [
+      {
+        "title": "8.2.1 Agent 与环境的交互",
+        "page": 224,
+        "found": true
+      },
+      {
+        "title": "8.2.2 两种动作表示：经典 RL 设置与 LLM 的变长策略",
+        "page": 226,
+        "found": true
+      }
+    ],
+    "agent-unit-63": [
+      {
+        "title": "8.4.1 Mid-training 数据如何构造",
+        "page": 234,
+        "found": true
+      }
+    ],
+    "agent-unit-68": [
+      {
+        "title": "8.9.1 为什么 LLM RL 通常优先 On-Policy",
+        "page": 243,
+        "found": true
+      }
+    ],
+    "agent-unit-69": [
+      {
+        "title": "8.10.1 环境：模型练习的场地",
+        "page": 245,
+        "found": true
+      },
+      {
+        "title": "8.10.2 造不出环境怎么办：让模型扮演环境",
+        "page": 245,
+        "found": true
+      }
+    ],
+    "agent-unit-70": [
+      {
+        "title": "8.10.3 环境、任务分布与评估隔离",
+        "page": 246,
+        "found": true
+      },
+      {
+        "title": "8.11.1 多轮任务的核心挑战",
+        "page": 246,
+        "found": true
+      },
+      {
+        "title": "8.11.2 工具调用：把环境带进 Agent",
+        "page": 247,
+        "found": true
+      }
+    ],
+    "agent-unit-71": [
+      {
+        "title": "8.12.1 奖励来自哪里：规则、人类偏好与模型评判",
+        "page": 250,
+        "found": true
+      },
+      {
+        "title": "8.12.2 奖励在什么时候给：结果还是过程",
+        "page": 251,
+        "found": true
+      },
+      {
+        "title": "8.12.3 奖励需要表达多少信息：标量、向量与生成式诊断",
+        "page": 251,
+        "found": true
+      },
+      {
+        "title": "8.12.4 结果正确还不够：路径约束与 RLVP",
+        "page": 251,
+        "found": false
+      }
+    ],
+    "agent-unit-72": [
+      {
+        "title": "8.13.1 在轨蒸馏：让一次 rollout 产生密集监督",
+        "page": 253,
+        "found": true
+      }
+    ],
+    "agent-unit-73": [
+      {
+        "title": "8.13.2 没有更强的教师怎么办：On-Policy 自蒸馏",
+        "page": 254,
+        "found": true
+      },
+      {
+        "title": "8.14.1 案例 1：Coding Agent 过早结束",
+        "page": 255,
+        "found": true
+      },
+      {
+        "title": "8.14.2 案例 2：中文引号",
+        "page": 255,
+        "found": true
+      }
+    ],
+    "agent-unit-74": [
+      {
+        "title": "8.14.3 案例 3：编辑文件经常失败",
+        "page": 256,
+        "found": true
+      }
+    ],
+    "agent-unit-78": [
+      {
+        "title": "9.2.1 将经验沉淀为知识",
+        "page": 263,
+        "found": true
+      },
+      {
+        "title": "9.2.2 将经验写成指令",
+        "page": 264,
+        "found": true
+      },
+      {
+        "title": "9.2.3 将经验写成程序",
+        "page": 266,
+        "found": true
+      },
+      {
+        "title": "9.2.4 将经验写入参数",
+        "page": 268,
+        "found": true
+      },
+      {
+        "title": "9.2.5 从更新产物到更新“更新方法”",
+        "page": 269,
+        "found": true
+      }
+    ],
+    "agent-unit-79": [
+      {
+        "title": "9.3.1 可验证闭环的边界：当“完成”不等于“进步”",
+        "page": 271,
+        "found": true
+      },
+      {
+        "title": "9.3.2 持续进化的安全边界",
+        "page": 272,
+        "found": true
+      },
+      {
+        "title": "9.3.3 睡眠学习：整合、遗忘与能力保鲜",
+        "page": 272,
+        "found": true
+      }
+    ],
+    "agent-unit-82": [
+      {
+        "title": "10.1.1 维度一：上下文是否共享",
+        "page": 275,
+        "found": true
+      }
+    ],
+    "agent-unit-83": [
+      {
+        "title": "10.1.2 维度二：协作拓扑",
+        "page": 276,
+        "found": true
+      }
+    ],
+    "agent-unit-85": [
+      {
+        "title": "10.4.1 Agent 眼中的文件系统",
+        "page": 279,
+        "found": true
+      },
+      {
+        "title": "10.4.2 Agent 间的通信与控制",
+        "page": 281,
+        "found": true
+      },
+      {
+        "title": "10.4.3 对等协作模式：相互制衡与迭代改进",
+        "page": 283,
+        "found": true
+      },
+      {
+        "title": "10.4.4 管理者模式：中心化协调",
+        "page": 287,
+        "found": true
+      },
+      {
+        "title": "10.4.5 去中心化模式",
+        "page": 293,
+        "found": true
+      }
+    ],
+    "agent-unit-86": [
+      {
+        "title": "10.4.6 跨组织协作：A2A 协议",
+        "page": 296,
+        "found": true
+      },
+      {
+        "title": "10.5.1 失败模式一：共享文件系统的并发冲突",
+        "page": 297,
+        "found": true
+      },
+      {
+        "title": "10.5.2 失败模式二：错误的级联放大",
+        "page": 297,
+        "found": true
+      },
+      {
+        "title": "10.5.3 失败模式三：同质趋同",
+        "page": 297,
+        "found": true
+      },
+      {
+        "title": "10.5.4 失败模式四：互相扯皮",
+        "page": 297,
+        "found": true
+      }
+    ],
+    "agent-unit-87": [
+      {
+        "title": "10.5.5 失败模式五：循环失控",
+        "page": 298,
+        "found": true
+      },
+      {
+        "title": "10.5.6 失败模式六：理解债与认知投降",
+        "page": 298,
+        "found": true
+      },
+      {
+        "title": "10.6.1 斯坦福 AI 小镇：生成式 Agent 的社会模拟",
+        "page": 298,
+        "found": true
+      },
+      {
+        "title": "10.6.2 Agentopia：十年尺度的长期生活模拟",
+        "page": 300,
+        "found": true
+      },
+      {
+        "title": "10.6.3 Moltbook：当 Agent 拥有自己的社交网络",
+        "page": 301,
+        "found": true
+      },
+      {
+        "title": "10.6.4 从虚拟社会到经济竞争：Vending-Bench Arena",
+        "page": 301,
+        "found": true
+      },
+      {
+        "title": "10.6.5 Agent 经济：Pinchwork 与 RentAHuman",
+        "page": 302,
+        "found": true
+      },
+      {
+        "title": "10.6.6 信息不对称下的策略博弈：狼人杀",
+        "page": 302,
+        "found": true
+      }
+    ]
+  }
+}

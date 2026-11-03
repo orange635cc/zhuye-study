@@ -1,6 +1,4 @@
 const app = document.querySelector("#app");
-const examPill = document.querySelector("#exam-pill");
-const examDays = document.querySelector("#exam-days");
 const aiToggle = document.querySelector("#ai-toggle");
 
 const books = {};
@@ -33,21 +31,31 @@ let readerTab = "read";
 let toc = {};
 const expandedUnits = new Set();
 let sidebarQuery = "";
+let sidebarScrollTop = 0;
+let favoriteOnly = false;
 let aiVisible = window.innerWidth > 1280;
 let chatMessages = [];
 let chatBusy = false;
 let settingsState = null;
-let appSettings = { hasKey: false, keyMask: "", source: "" };
+let appSettings = {
+  main: { hasKey: false, baseUrl: "", model: "", source: "", custom: false, ownKey: false },
+  smart: { hasKey: false, baseUrl: "", model: "", source: "", custom: false, ownKey: false },
+  diagram: { hasKey: false, baseUrl: "", model: "", source: "", custom: false, ownKey: false },
+  hasKey: false,
+  source: "",
+};
 let progress = loadProgress();
 
 const WRONG_REVIEW_ID = "__wrong-review__";
 
 function loadProgress() {
   const empty = {
-    completed: { agent: {}, handbook: {}, military: {} },
-    lastUnit: { agent: null, handbook: null, military: null },
+    completed: { agent: {} },
+    lastUnit: { agent: null },
     questions: {},
     steps: {},
+    favorites: {},
+    bookmarks: {},
   };
   try {
     const saved = JSON.parse(readStore(progressKey, legacyProgressKey) || "{}");
@@ -56,6 +64,8 @@ function loadProgress() {
       lastUnit: { ...empty.lastUnit, ...(saved.lastUnit || {}) },
       questions: saved.questions || {},
       steps: saved.steps || {},
+      favorites: saved.favorites || {},
+      bookmarks: saved.bookmarks || {},
     };
   } catch {
     return empty;
@@ -65,6 +75,114 @@ function loadProgress() {
 function saveProgress() {
   localStorage.setItem(progressKey, JSON.stringify(progress));
 }
+
+/* ---------------- 收藏 / 书签 ---------------- */
+
+function unitStorageKey(bookId, unitId) {
+  return `${bookId}::${unitId}`;
+}
+
+function cardFavoriteKey(bookId, unitId, kind, ident) {
+  return `${bookId}::${unitId}::${kind}::${ident}`;
+}
+
+function isCardFavorite(key) {
+  return Boolean(progress.favorites && progress.favorites[key]);
+}
+
+function cardFavoriteCount(bookId, unitId) {
+  const prefix = `${bookId}::${unitId}::`;
+  return Object.keys(progress.favorites || {}).filter((key) => key.startsWith(prefix)).length;
+}
+
+function toggleCardFavorite(bookId, unitId, kind, ident, title) {
+  const key = cardFavoriteKey(bookId, unitId, kind, ident);
+  if (!progress.favorites) progress.favorites = {};
+  if (progress.favorites[key]) {
+    delete progress.favorites[key];
+    saveProgress();
+    return false;
+  }
+  progress.favorites[key] = {
+    bookId,
+    unitId,
+    title: String(title || "知识卡片").slice(0, 80),
+    createdAt: Date.now(),
+  };
+  saveProgress();
+  return true;
+}
+
+function bookmarkKey(bookId, unitId) {
+  return unitStorageKey(bookId, unitId);
+}
+
+function bookmarksForBook(bookId) {
+  return Object.values(progress.bookmarks || {})
+    .filter((mark) => mark && mark.bookId === bookId)
+    .sort((a, b) => getUnitIndex(bookId, a.unitId) - getUnitIndex(bookId, b.unitId));
+}
+
+function toggleCurrentBookmark() {
+  if (!currentBookId || !currentUnitId || currentUnitId === WRONG_REVIEW_ID) return;
+  const book = books[currentBookId];
+  const unit = getUnit(currentBookId, currentUnitId);
+  if (!book || !unit) return;
+  if (!progress.bookmarks) progress.bookmarks = {};
+  const key = bookmarkKey(book.id, unit.id);
+  const existing = progress.bookmarks[key];
+  if (existing) {
+    delete progress.bookmarks[key];
+    saveProgress();
+    toast("已移除本节书签");
+  } else {
+    progress.bookmarks[key] = {
+      bookId: book.id,
+      unitId: unit.id,
+      title: unit.title,
+      scrollY: Math.max(0, Math.round(window.scrollY)),
+      tab: readerTab,
+      createdAt: Date.now(),
+    };
+    saveProgress();
+    toast("已给本节加书签");
+  }
+  refreshSidebar(book);
+  updateBookmarkButton();
+}
+
+function updateBookmarkButton() {
+  const button = document.querySelector('[data-action="toggle-bookmark"]');
+  if (!button || !currentBookId || !currentUnitId) return;
+  const active = Boolean(progress.bookmarks && progress.bookmarks[bookmarkKey(currentBookId, currentUnitId)]);
+  button.classList.toggle("active", active);
+  button.textContent = active ? "★ 已加书签" : "☆ 加书签";
+  button.setAttribute("aria-pressed", String(active));
+}
+
+function openSavedBookmark(key) {
+  const mark = progress.bookmarks && progress.bookmarks[key];
+  if (!mark) return;
+  renderBook(mark.bookId, mark.unitId, { tab: mark.tab || "read", scrollY: mark.scrollY || 0 });
+}
+
+function removeSavedBookmark(key) {
+  if (!progress.bookmarks || !progress.bookmarks[key]) return;
+  const mark = progress.bookmarks[key];
+  delete progress.bookmarks[key];
+  saveProgress();
+  const book = books[mark.bookId];
+  if (book && currentBookId === mark.bookId) refreshSidebar(book);
+  updateBookmarkButton();
+  toast("书签已移除");
+}
+
+function rerenderKeepingScroll(options = {}) {
+  const top = window.scrollY;
+  rerenderCurrentUnit(options);
+  requestAnimationFrame(() => window.scrollTo({ top, behavior: "auto" }));
+}
+
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -104,8 +222,6 @@ function progressPercent(bookId) {
 
 const BOOK_KIND = {
   agent: "IN DEPTH · 技术精读",
-  military: "EXAM IN 7 DAYS · 考试冲刺",
-  handbook: "REGULATIONS · 制度速查",
 };
 
 /* 书分两个书架：kind === "quiz" 走刷题模式，其余一律是学习模式 */
@@ -113,9 +229,6 @@ function isQuiz(book) {
   return Boolean(book) && book.kind === "quiz";
 }
 
-function quizBook() {
-  return Object.values(books).find((book) => isQuiz(book) && book.examDate) || null;
-}
 
 function kindLabel(book) {
   return BOOK_KIND[book.id] || (isQuiz(book) ? "PRACTICE · 刷题模式" : "STUDY · 学习模式");
@@ -482,29 +595,62 @@ function findStepForQuote(unit, quote) {
   return buildSteps(unit).findIndex((step) => String(step.text || "").replace(/\s+/g, "").includes(needle));
 }
 
-function renderSmartCardPanel(unit, smart) {
-  const cards = Array.isArray(smart.cards) ? smart.cards : [];
+function cardStarButton(bookId, unitId, kind, ident, title) {
+  const key = cardFavoriteKey(bookId, unitId, kind, ident);
+  const active = isCardFavorite(key);
+  return `<button class="card-star-btn ${active ? "active" : ""}" type="button" data-action="toggle-card-star" data-book="${escapeHtml(bookId)}" data-unit="${escapeHtml(unitId)}" data-kind="${escapeHtml(kind)}" data-ident="${escapeHtml(ident)}" data-title="${escapeHtml(title)}" aria-label="${active ? "取消收藏" : "收藏这张卡片"}" aria-pressed="${active}">${active ? "★" : "☆"}</button>`;
+}
+
+function renderCardToolbar(book, unit) {
+  const count = cardFavoriteCount(book.id, unit.id);
+  const canSmart = !isQuiz(book) && !book.pdfMode;
   return `
+    <div class="card-toolbar">
+      <button class="card-filter ${favoriteOnly ? "active" : ""}" type="button" data-action="toggle-favorite-filter" aria-pressed="${favoriteOnly}">
+        <span>${favoriteOnly ? "★" : "☆"} 只看收藏</span><em>${count}</em>
+      </button>
+      ${canSmart ? `<button class="small-button" type="button" data-action="open-smart-redo">AI 重做卡片</button>` : ""}
+    </div>
+  `;
+}
+
+function renderSmartCardPanel(book, unit, smart) {
+  const cards = Array.isArray(smart.cards) ? smart.cards : [];
+  const rows = cards.map((card, index) => {
+    const key = cardFavoriteKey(book.id, unit.id, "smart", card.title || String(index));
+    return { card, index, key, favorite: isCardFavorite(key) };
+  });
+  const visible = favoriteOnly ? rows.filter((row) => row.favorite) : rows;
+  const toolbar = renderCardToolbar(book, unit);
+  if (!visible.length) {
+    return `${toolbar}
+      <div class="empty-state">这一节还没有收藏的卡片。点卡片右上角的「☆」就能收藏。</div>`;
+  }
+  return `
+    ${toolbar}
     <div class="card-intro smart-intro">
       <span class="smart-badge">AI 拆卡</span>
       <strong>这一节被整理成 ${cards.length} 张知识卡片</strong>
       <span>${smart.summary ? escapeHtml(smart.summary) : "卡片由 AI 依据本节原文提炼，点带「原文定位」的卡片可以回到对应段落。"}</span>
     </div>
     <div class="card-grid smart-card-grid">
-      ${cards
-        .map((card, index) => {
+      ${visible
+        .map(({ card, index, key, favorite }) => {
           const quote = String(card.quote || "").trim();
           const stepIndex = quote ? findStepForQuote(unit, quote) : -1;
           return `
-        <button class="concept-card smart-card" type="button" data-action="smart-jump" data-step="${stepIndex}">
-          <span class="concept-kind">知识卡片 ${String(index + 1).padStart(2, "0")}${stepIndex >= 0 ? '<em class="smart-anchor">原文定位</em>' : ""}</span>
-          <strong class="concept-title">${escapeHtml(card.title || "知识要点")}</strong>
-          <span class="concept-points">${(card.points || [])
-            .map((point) => `<span class="concept-point">${point.key ? `<em class="concept-key">${escapeHtml(point.key)}</em>` : ""}${escapeHtml(point.text || "")}</span>`)
-            .join("")}</span>
-          ${quote ? `<span class="concept-quote">“${escapeHtml(quote)}”</span>` : ""}
-          <span class="concept-foot">${stepIndex >= 0 ? "点卡片回到原文这一句 →" : "留在卡片视图复习"}</span>
-        </button>`;
+        <div class="card-cell ${favorite ? "starred" : ""}">
+          <button class="concept-card smart-card" type="button" data-action="smart-jump" data-step="${stepIndex}">
+            <span class="concept-kind">知识卡片 ${String(index + 1).padStart(2, "0")}${stepIndex >= 0 ? '<em class="smart-anchor">原文定位</em>' : ""}</span>
+            <strong class="concept-title">${escapeHtml(card.title || "知识要点")}</strong>
+            <span class="concept-points">${(card.points || [])
+              .map((point) => `<span class="concept-point">${point.key ? `<em class="concept-key">${escapeHtml(point.key)}</em>` : ""}${escapeHtml(point.text || "")}</span>`)
+              .join("")}</span>
+            ${quote ? `<span class="concept-quote">“${escapeHtml(quote)}”</span>` : ""}
+            <span class="concept-foot">${stepIndex >= 0 ? "点卡片回到原文这一句 →" : "留在卡片视图复习"}</span>
+          </button>
+            ${cardStarButton(book.id, unit.id, "smart", card.title || String(index), card.title || "知识卡片")}
+        </div>`;
         })
         .join("")}
     </div>
@@ -537,27 +683,40 @@ function renderCardPanel(book, unit) {
     `;
   }
   if (unit.smart && Array.isArray(unit.smart.cards) && unit.smart.cards.length) {
-    return renderSmartCardPanel(unit, unit.smart);
+    return renderSmartCardPanel(book, unit, unit.smart);
   }
   const steps = buildSteps(unit);
+  const toolbar = renderCardToolbar(book, unit);
+  const rows = steps.map((step, index) => {
+    const key = cardFavoriteKey(book.id, unit.id, "step", index);
+    return { step, index, key, favorite: isCardFavorite(key) };
+  });
+  const visible = favoriteOnly ? rows.filter((row) => row.favorite) : rows;
+  if (!visible.length) {
+    return `${toolbar}<div class="empty-state">这一节还没有收藏的卡片。点卡片右上角的「☆」就能收藏。</div>`;
+  }
   return `
+    ${toolbar}
     <div class="card-intro">
       <strong>这一节的 ${steps.length} 张要点卡片</strong>
-      <span>每张卡片就是一步，点卡片直接跳到那一段去读。</span>
+      <span>每张卡片就是一步，点卡片直接跳到那一段去读；右上角「☆」可以收藏。</span>
     </div>
     <div class="card-grid">
-      ${steps
-        .map((step, index) => {
+      ${visible
+        .map(({ step, index, key, favorite }) => {
           const points = stepKeyPoints(step.text, 3, step.title);
           return `
-        <button class="concept-card" type="button" data-action="map-jump" data-step="${index}">
-          <span class="concept-kind">第 ${index + 1} 步 · 约 ${stepMinutes(step.text)} 分钟</span>
-          <strong class="concept-title">${escapeHtml(step.title)}</strong>
-          <span class="concept-points">${points
-            .map((point) => `<span class="concept-point">${point.label ? `<em class="concept-key">${escapeHtml(point.label)}</em>` : ""}${escapeHtml(point.body)}</span>`)
-            .join("")}</span>
-          <span class="concept-foot">共 ${step.text.length} 字 · 点开读这一步 →</span>
-        </button>`;
+        <div class="card-cell ${favorite ? "starred" : ""}">
+          <button class="concept-card" type="button" data-action="map-jump" data-step="${index}">
+            <span class="concept-kind">第 ${index + 1} 步 · 约 ${stepMinutes(step.text)} 分钟</span>
+            <strong class="concept-title">${escapeHtml(step.title)}</strong>
+            <span class="concept-points">${points
+              .map((point) => `<span class="concept-point">${point.label ? `<em class="concept-key">${escapeHtml(point.label)}</em>` : ""}${escapeHtml(point.body)}</span>`)
+              .join("")}</span>
+            <span class="concept-foot">共 ${step.text.length} 字 · 点开读这一步 →</span>
+          </button>
+          ${cardStarButton(book.id, unit.id, "step", String(index), step.title)}
+        </div>`;
         })
         .join("")}
     </div>
@@ -580,7 +739,7 @@ function renderVisualPanel(book, unit) {
         <div class="diagram-actions">
           <button class="small-button primary" type="button" data-action="make-diagram" data-style="flowchart">画流程图</button>
           <button class="small-button" type="button" data-action="make-diagram" data-style="mindmap">画概念关系图</button>
-          <button class="small-button" type="button" data-action="make-diagram" data-style="timeline">画时间轴</button>
+          <button class="small-button" type="button" data-action="make-diagram" data-style="timeline">画阶段演进图</button>
         </div>
         <div class="diagram-host" id="diagram-host">${renderCachedDiagram(unit)}</div>
       </section>
@@ -657,7 +816,12 @@ async function renderMermaidInto(host, code) {
     await ensureMermaid();
     const id = `mmd-${Math.random().toString(36).slice(2)}`;
     const { svg } = await window.mermaid.render(id, code);
-    host.innerHTML = `<div class="diagram-box">${svg}</div><details class="diagram-src"><summary>查看图源</summary><pre>${escapeHtml(code)}</pre></details>`;
+    host.innerHTML = `
+      <button class="diagram-zoom-trigger" type="button" data-action="open-diagram-zoom" aria-label="放大查看这张 AI 图解">
+        <span class="diagram-box">${svg}</span>
+        <span class="diagram-zoom-hint">点击放大查看</span>
+      </button>
+      <details class="diagram-src"><summary>查看图源</summary><pre>${escapeHtml(code)}</pre></details>`;
   } catch (error) {
     host.innerHTML = `
       <div class="diagram-fail">
@@ -665,6 +829,39 @@ async function renderMermaidInto(host, code) {
         <pre>${escapeHtml(code)}</pre>
       </div>`;
   }
+}
+
+function openDiagramZoom() {
+  const box = document.querySelector("#diagram-host .diagram-box");
+  if (!box) {
+    toast("还没有可以放大的图解", true);
+    return;
+  }
+  closeDiagramZoom();
+  const root = document.createElement("div");
+  root.id = "diagram-lightbox";
+  root.className = "diagram-lightbox";
+  root.dataset.action = "close-diagram-zoom";
+  root.innerHTML = `
+    <div class="diagram-lightbox-inner" role="dialog" aria-modal="true" aria-label="放大查看 AI 图解">
+      <header class="diagram-lightbox-head">
+        <div>
+          <p class="settings-kicker">AI DIAGRAM · 放大地图</p>
+          <strong>拖动滚动条查看完整结构</strong>
+        </div>
+        <button class="modal-close" type="button" data-action="close-diagram-zoom" aria-label="关闭放大视图">×</button>
+      </header>
+      <div class="diagram-lightbox-canvas"><div class="diagram-box">${box.innerHTML}</div></div>
+      <p class="diagram-lightbox-foot">按 Esc 或点击空白处关闭</p>
+    </div>`;
+  document.body.appendChild(root);
+  document.body.classList.add("modal-open");
+}
+
+function closeDiagramZoom() {
+  const root = document.querySelector("#diagram-lightbox");
+  if (root) root.remove();
+  if (!settingsState && !importState && !smartRedoState) document.body.classList.remove("modal-open");
 }
 
 function renderCachedDiagram(unit) {
@@ -694,6 +891,7 @@ async function askOnce(prompt) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
+      task: "diagram",
       messages: [{ role: "user", content: prompt }],
       context: { bookTitle: book?.title, unitTitle: unit?.title },
     }),
@@ -711,25 +909,30 @@ async function makeDiagram(style) {
   const unit = getUnit(currentBookId, currentUnitId);
   const host = document.querySelector("#diagram-host");
   if (!unit || !host) return;
-  const labels = { flowchart: "流程图", mindmap: "概念关系图", timeline: "时间轴" };
+  const labels = { flowchart: "因果流程图", mindmap: "概念关系图", timeline: "阶段演进图" };
   const hint = {
-    flowchart: "用 flowchart TD，体现步骤或因果顺序",
-    mindmap: "用 mindmap，体现概念的从属关系",
-    timeline: "用 timeline，体现发展脉络或阶段划分",
+    flowchart: "用 flowchart TD，画出「条件/输入 → 机制 → 结果 → 反馈」的因果链，必须有判断分支和回退箭头",
+    mindmap: "用 flowchart LR，画出概念之间的依赖、支持、冲突或转化关系，不要画成目录树",
+    timeline: "用 flowchart TD，按阶段拆 subgraph，画出前一阶段如何导致后一阶段，以及失败会退回哪里",
   }[style] || "用 flowchart TD";
   host.innerHTML = `<p class="diagram-status">正在让 AI 画${labels[style] || "图"}…（大约 10–30 秒）</p>`;
   const prompt = [
-    `请阅读下面这一节的内容，把它整理成一张 Mermaid ${labels[style] || "图"}。`,
-    "要求：",
+    `请阅读下面这一节，把它画成一张有解释力的 Mermaid ${labels[style] || "图"}。`,
+    "这不是目录，也不是把标题排成树。读者看完图，应该能回答：为什么会这样、在什么条件下会变、失败时退回哪里。",
+    "硬性要求：",
     "1. 只输出一个 ```mermaid 代码块，不要任何解释文字。",
     `2. ${hint}。`,
-    "3. 节点文字用简体中文，每个节点不超过 12 个字。",
-    "4. 节点总数控制在 6–14 个：只画主干和关键分叉，细节并进父节点，不要逐句罗列。",
-    "5. 只依据下面的内容，不要编造。",
+    "3. 节点 10–18 个，节点文字 8–28 个汉字；节点必须写原文里的具体概念、动作、条件或结果，禁止“概述”“第一部分”“其他内容”这类空标题。",
+    "4. 主干至少包含五层：触发条件/输入 → 关键机制 → 中间结果 → 最终输出 → 反馈或失败边界。",
+    "5. 至少 2 个条件判断（菱形节点），至少 1 条回到上游的反馈箭头，至少 1 个边界条件或反例。",
+    "6. 主要箭头必须写关系文字，格式如 A -->|触发| B、C -->|条件不满足| D；不要只画没有语义的连线。",
+    "7. 用 subgraph 按「输入 / 处理 / 输出 / 反馈」或「阶段一 / 阶段二 / 阶段三」分层，让结构一眼能看懂。",
+    "8. 只依据下面内容，不要编造原文没有的事实；可以合并同义信息，但不能只罗列章节标题。",
+    "9. Mermaid 语法要稳：含空格或标点的中文节点写成 A[\"具体文字\"]，判断节点写成 B{\"条件\"}，不要在节点文字里使用未转义的双引号。",
     "",
     `章节标题：${unit.title}`,
     "章节内容：",
-    String(unit.content).slice(0, 5000),
+    String(unit.content).slice(0, 8000),
   ].join("\n");
   try {
     const raw = await askOnce(prompt);
@@ -744,7 +947,7 @@ async function makeDiagram(style) {
   }
 }
 
-/* ==================== 形象教学：军理课可视化 ==================== */
+/* ==================== 形象教学：题库可视化 ==================== */
 
 function donutChart(segments, size = 158, thickness = 24) {
   const total = segments.reduce((sum, item) => sum + item.value, 0) || 1;
@@ -863,38 +1066,6 @@ function setAiVisible(visible) {
   aiToggle.setAttribute("aria-label", visible ? "隐藏 AI 助教" : "显示 AI 助教");
 }
 
-function updateExamPill() {
-  const target = quizBook();
-  if (!target) {
-    examPill.hidden = true;
-    return;
-  }
-  examPill.hidden = false;
-  const label = examPill.querySelector(".exam-label");
-  if (label) label.textContent = `${target.title} 冲刺`;
-  const [year, month, day] = target.examDate.split("-").map(Number);
-  const today = new Date();
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const exam = new Date(year, month - 1, day);
-  const days = Math.round((exam.getTime() - start.getTime()) / 86400000);
-  examDays.textContent = days > 0 ? String(days) : days === 0 ? "0" : "已过";
-  const unitLabel = examPill.querySelector(".exam-unit");
-  if (unitLabel) unitLabel.textContent = days > 0 ? "天后考试" : days === 0 ? "今天考试" : "考试已过";
-  examPill.classList.toggle("urgent", days >= 0 && days <= 3);
-  examPill.title = `考试日期：${target.examDate}`;
-  const sheet = document.querySelector("#exam-sheet");
-  if (sheet) {
-    sheet.innerHTML = getUnits(target.id)
-      .map((unit, index) => {
-        const total = unit.questions.length;
-        const settled = unit.questions.filter((question) => progress.questions[question.id]).length;
-        const state = total > 0 && settled >= total ? "full" : settled > 0 ? "part" : "";
-        return `<i class="exam-bubble ${state}" title="第 ${index + 1} 天 · 已过 ${settled}/${total} 题"></i>`;
-      })
-      .join("");
-  }
-}
-
 function progressRing(percent) {
   return `<div class="progress-ring" style="--progress:${percent}%" role="img" aria-label="完成度 ${percent}%"><span>${percent}%</span></div>`;
 }
@@ -961,6 +1132,57 @@ function renderHome() {
       <div class="book-shelf" data-shelf="quiz">${shelf(quiz, "还没有刷题模式的书。上传题库时选「刷题模式」，会自动切题、拆选项、认答案。")}</div>
     </section>
   `;
+}
+
+function renderSidebarBookmarks(book) {
+  const list = bookmarksForBook(book.id);
+  if (!list.length) return "";
+  return `
+    <div class="toc-bookmarks">
+      <p class="chapter-group">书签 <em>${list.length}</em></p>
+      ${list
+        .map((mark) => {
+          const key = bookmarkKey(mark.bookId, mark.unitId);
+          return `<div class="toc-bookmark-row ${mark.unitId === currentUnitId ? "active" : ""}">
+            <button class="toc-bookmark-link" type="button" data-action="open-bookmark" data-key="${escapeHtml(key)}" title="${escapeHtml(mark.title)}">
+              <span class="toc-bookmark-star" aria-hidden="true">★</span>
+              <span class="toc-bookmark-title">${escapeHtml(mark.title)}</span>
+            </button>
+            <button class="toc-bookmark-remove" type="button" data-action="remove-bookmark" data-key="${escapeHtml(key)}" aria-label="移除书签">×</button>
+          </div>`;
+        })
+        .join("")}
+    </div>
+  `;
+}
+
+function captureSidebarScroll() {
+  const nav = document.querySelector(".chapter-nav");
+  if (nav) sidebarScrollTop = nav.scrollTop;
+  return sidebarScrollTop;
+}
+
+function restoreSidebarScroll() {
+  const nav = document.querySelector(".chapter-nav");
+  if (nav) nav.scrollTop = sidebarScrollTop;
+}
+
+function bindSidebarScroll() {
+  const nav = document.querySelector(".chapter-nav");
+  if (!nav) return;
+  nav.onscroll = () => {
+    sidebarScrollTop = nav.scrollTop;
+  };
+}
+
+function refreshSidebar(book) {
+  if (!book) return;
+  captureSidebarScroll();
+  const sidebar = document.querySelector(".chapter-sidebar");
+  if (!sidebar) return;
+  sidebar.outerHTML = renderSidebar(book);
+  restoreSidebarScroll();
+  bindSidebarScroll();
 }
 
 function renderSidebar(book) {
@@ -1041,7 +1263,7 @@ function renderSidebar(book) {
         <button type="button" data-action="toc-expand-all">全展开</button>
         <button type="button" data-action="toc-collapse-all">全收起</button>
       </div>
-      <nav class="chapter-nav" aria-label="${escapeHtml(book.title)}目录">${groups || `<p class="toc-empty">没有匹配的章节。</p>`}</nav>
+      <nav class="chapter-nav" aria-label="${escapeHtml(book.title)}目录">${renderSidebarBookmarks(book)}${groups || `<p class="toc-empty">没有匹配的章节。</p>`}</nav>
     </aside>
   `;
 }
@@ -1210,6 +1432,7 @@ function renderReader(book, unit) {
         { id: "cards", label: "要点卡片" },
       ];
   const activeTab = pdfMode ? "read" : readerTab;
+  const bookmarked = Boolean(progress.bookmarks && progress.bookmarks[bookmarkKey(book.id, unit.id)]);
   return `
     <section class="reader" style="--accent:${book.accent};--accent-soft:${book.accent}22">
       <header class="reader-header">
@@ -1226,6 +1449,8 @@ function renderReader(book, unit) {
               ? "先自测，再显示答案；标记“不会”的题会进入错题本。"
               : `这一节拆成 ${buildSteps(unit).length} 步${headingCount ? `、${headingCount} 个目录锚点` : ""}，跟着步骤导轨一步步读完，最后再做自测。`
         }</p>
+      </header>
+      <div class="reader-tabbar">
         <div class="reader-tabs" role="tablist" aria-label="学习视图">
           ${tabs
             .map(
@@ -1233,7 +1458,8 @@ function renderReader(book, unit) {
             )
             .join("")}
         </div>
-      </header>
+        <button class="bookmark-toggle ${bookmarked ? "active" : ""}" type="button" data-action="toggle-bookmark" aria-pressed="${bookmarked}">${bookmarked ? "★ 已加书签" : "☆ 加书签"}</button>
+      </div>
       <div class="reader-body">
         ${renderActivePanel(book, unit)}
       </div>
@@ -1278,10 +1504,21 @@ function renderAiPanel(book, unit) {
   `;
 }
 
-function renderBook(bookId, unitId) {
+function syncStickyHeights() {
+  const root = document.documentElement;
+  const topbar = document.querySelector(".topbar");
+  const tabbar = document.querySelector(".reader-tabbar");
+  if (topbar) root.style.setProperty("--topbar-h", `${topbar.offsetHeight}px`);
+  if (tabbar) root.style.setProperty("--reader-tabbar-h", `${tabbar.offsetHeight}px`);
+}
+
+function renderBook(bookId, unitId, viewOptions = {}) {
   const book = books[bookId];
   if (!book) return;
+  const previousBookId = currentBookId;
   const previousUnitId = currentUnitId;
+  captureSidebarScroll();
+  if (previousBookId && previousBookId !== bookId) sidebarScrollTop = 0;
   currentBookId = bookId;
   const units = getUnits(bookId);
   currentUnitId = unitId || progress.lastUnit[bookId] || units[0]?.id;
@@ -1289,6 +1526,7 @@ function renderBook(bookId, unitId) {
     drillIndex = 0;
     readerTab = "read";
   }
+  if (viewOptions.tab) readerTab = viewOptions.tab;
   if (currentUnitId !== WRONG_REVIEW_ID && (!currentUnitId || !getUnit(bookId, currentUnitId))) {
     currentUnitId = units[0]?.id;
   }
@@ -1310,6 +1548,8 @@ function renderBook(bookId, unitId) {
     </div>
   `;
   bindSidebarSearch(book);
+  bindSidebarScroll();
+  restoreSidebarScroll();
   initScrollSpy();
   hydrateCachedDiagram();
   const input = document.querySelector("#ai-input");
@@ -1326,6 +1566,11 @@ function renderBook(bookId, unitId) {
     event.preventDefault();
     sendAI(document.querySelector("#ai-input")?.value || "");
   });
+  syncStickyHeights();
+  updateBookmarkButton();
+  if (viewOptions.scrollY != null) {
+    setTimeout(() => window.scrollTo({ top: Math.max(0, Number(viewOptions.scrollY) || 0), behavior: "auto" }), 0);
+  }
 }
 
 function bindSidebarSearch(book) {
@@ -1340,9 +1585,15 @@ function bindSidebarSearch(book) {
     const nav = document.querySelector(".chapter-nav");
     if (!current || !nav) return;
     const holder = document.createElement("div");
+    const keepScroll = nav.scrollTop;
     holder.innerHTML = renderSidebar(current);
     const nextNav = holder.querySelector(".chapter-nav");
-    if (nextNav) nav.replaceWith(nextNav);
+    if (nextNav) {
+      nextNav.scrollTop = keepScroll;
+      sidebarScrollTop = keepScroll;
+      nav.replaceWith(nextNav);
+      bindSidebarScroll();
+    }
   };
   box.addEventListener("input", apply);
   box.addEventListener("compositionend", apply);
@@ -1362,6 +1613,7 @@ function scrollToDrillCard() {
 
 function rerenderCurrentUnit(options = {}) {
   if (!currentBookId || !currentUnitId) return;
+  captureSidebarScroll();
   const book = books[currentBookId];
   const isReview = currentUnitId === WRONG_REVIEW_ID;
   const unit = isReview
@@ -1373,11 +1625,15 @@ function rerenderCurrentUnit(options = {}) {
     reader.outerHTML = isReview ? renderWrongReview(book) : renderReader(book, unit);
   }
   if (options.sidebar !== false) {
-    const sidebar = document.querySelector(".chapter-sidebar");
-    if (sidebar) sidebar.outerHTML = renderSidebar(book);
+    refreshSidebar(book);
+  } else {
+    restoreSidebarScroll();
+    bindSidebarScroll();
   }
   initScrollSpy();
   hydrateCachedDiagram();
+  syncStickyHeights();
+  updateBookmarkButton();
 }
 
 function renderMarkdown(text) {
@@ -1469,7 +1725,7 @@ async function sendAI(rawText) {
 
 function openUnit(bookId, unitId) {
   renderBook(bookId, unitId);
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "auto" }));
 }
 
 function goAdjacentUnit(direction) {
@@ -1485,6 +1741,77 @@ document.addEventListener("click", (event) => {
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const action = target.dataset.action;
+  if (action === "toggle-card-star") {
+    const bookId = target.dataset.book;
+    const unitId = target.dataset.unit;
+    const kind = target.dataset.kind === "smart" ? "smart" : "step";
+    const starred = toggleCardFavorite(bookId, unitId, kind, target.dataset.ident || "", target.dataset.title || "");
+    rerenderKeepingScroll({ sidebar: false });
+    toast(starred ? "已收藏这张卡片" : "已取消收藏");
+    return;
+  }
+  if (action === "toggle-favorite-filter") {
+    favoriteOnly = !favoriteOnly;
+    rerenderKeepingScroll({ sidebar: false });
+    return;
+  }
+  if (action === "toggle-bookmark") {
+    toggleCurrentBookmark();
+    return;
+  }
+  if (action === "open-bookmark") {
+    openSavedBookmark(target.dataset.key || "");
+    return;
+  }
+  if (action === "remove-bookmark") {
+    removeSavedBookmark(target.dataset.key || "");
+    return;
+  }
+  if (action === "open-smart-redo") {
+    openSmartRedo();
+    return;
+  }
+  if (action === "close-smart-redo") {
+    const fromBackdrop = target.classList.contains("modal-backdrop");
+    if (fromBackdrop && event.target.closest(".smart-redo-dialog")) return;
+    closeSmartRedo();
+    return;
+  }
+  if (action === "toggle-select-unit") {
+    if (!smartRedoState || smartRedoState.busy) return;
+    const unitId = target.dataset.unit || "";
+    if (target.checked) smartRedoState.selected.add(unitId);
+    else smartRedoState.selected.delete(unitId);
+    target.closest(".smart-unit-row")?.classList.toggle("selected", target.checked);
+    syncSmartRedoSelection();
+    return;
+  }
+  if (action === "select-all-units") {
+    if (!smartRedoState || smartRedoState.busy) return;
+    smartRedoUnits(books[smartRedoState.bookId]).forEach((unit) => smartRedoState.selected.add(unit.id));
+    renderSmartRedoModal();
+    return;
+  }
+  if (action === "clear-selection") {
+    if (!smartRedoState || smartRedoState.busy) return;
+    smartRedoState.selected.clear();
+    renderSmartRedoModal();
+    return;
+  }
+  if (action === "run-smart-redo") {
+    runSmartRedo();
+    return;
+  }
+  if (action === "open-diagram-zoom") {
+    openDiagramZoom();
+    return;
+  }
+  if (action === "close-diagram-zoom") {
+    const fromBackdrop = target.classList.contains("diagram-lightbox");
+    if (fromBackdrop && event.target.closest(".diagram-lightbox-inner")) return;
+    closeDiagramZoom();
+    return;
+  }
   if (action === "open-settings") {
     openSettings();
     return;
@@ -1532,9 +1859,9 @@ document.addEventListener("click", (event) => {
   if (action === "set-smart") {
     if (!importState) return;
     const wantsSmart = target.dataset.smart === "1";
-    if (wantsSmart && !appSettings.hasKey) {
+    if (wantsSmart && !appSettings.smart.hasKey) {
       importState.smart = false;
-      importState.error = "智能制作需要先在右上角「设置」里配置 API Key。";
+      importState.error = "智能制作需要先在右上角「设置」里配置主 API，或单独配置智能拆卡 API。";
       renderImportModal();
       return;
     }
@@ -1564,7 +1891,7 @@ document.addEventListener("click", (event) => {
     renderHome();
   } else if (action === "open-book") {
     renderBook(target.dataset.book);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "auto" }));
   } else if (action === "toggle-unit") {
     const unitId = target.dataset.unit;
     if (expandedUnits.has(unitId)) expandedUnits.delete(unitId);
@@ -1599,9 +1926,14 @@ document.addEventListener("click", (event) => {
   } else if (action === "reader-tab") {
     const tab = target.dataset.tab;
     if (tab !== readerTab) {
+      const bar = document.querySelector(".reader-tabbar");
+      const topbarH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 0;
+      const wasStuck = bar ? bar.getBoundingClientRect().top <= topbarH + 1 : false;
+      let tabsTop = 0;
+      for (let node = bar; node; node = node.offsetParent) tabsTop += node.offsetTop;
       readerTab = tab;
       rerenderCurrentUnit({ sidebar: false });
-      window.scrollTo({ top: 0, behavior: "auto" });
+      window.scrollTo({ top: wasStuck ? Math.max(0, tabsTop - topbarH) : window.scrollY, behavior: "auto" });
     }
   } else if (action === "make-diagram") {
     makeDiagram(target.dataset.style);
@@ -1626,7 +1958,6 @@ document.addEventListener("click", (event) => {
     const questionId = target.dataset.question;
     progress.questions[questionId] = action === "mark-known" ? "known" : "unknown";
     saveProgress();
-    updateExamPill();
     if (drillMode && target.closest(".question-card")?.classList.contains("drill-current")) {
       drillIndex += 1;
     }
@@ -1650,7 +1981,7 @@ document.addEventListener("click", (event) => {
     if (!unit) return;
     setAiVisible(true);
     sendAI(
-      `请当我的军理课带学老师，用「考点清单 + 易错辨析 + 记忆口诀」的形式，把「${unit.title}」这一组题的考点快速讲一遍。不要逐题念答案，我要的是考点脉络。`
+      `请当我的带学老师，用「考点清单 + 易错辨析 + 记忆口诀」的形式，把「${unit.title}」这一组题的考点快速讲一遍。不要逐题念答案，我要的是考点脉络。`
     );
   } else if (action === "goto-step") {
     setStep(Number(target.dataset.step));
@@ -1680,7 +2011,7 @@ document.addEventListener("click", (event) => {
     if (panel) panel.classList.remove("hidden-panel");
     const input = document.querySelector("#ai-input");
     if (input) {
-      input.value = `请讲解军理课第 ${question.number} 题，并说明为什么其他选项容易混淆：\n${question.raw}`;
+      input.value = `请讲解第 ${question.number} 题，并说明为什么其他选项容易混淆：\n${question.raw}`;
       input.focus();
       input.setSelectionRange(input.value.length, input.value.length);
     }
@@ -1690,7 +2021,7 @@ document.addEventListener("click", (event) => {
     setAiVisible(!aiVisible);
   } else if (action === "open-wrong-review") {
     if (currentBookId) renderBook(currentBookId, WRONG_REVIEW_ID);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "auto" }));
   }
 });
 
@@ -1699,6 +2030,19 @@ aiToggle.addEventListener("click", () => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    if (document.querySelector("#diagram-lightbox")) {
+      closeDiagramZoom();
+      event.preventDefault();
+      return;
+    }
+    if (smartRedoState) {
+      closeSmartRedo();
+      event.preventDefault();
+      return;
+    }
+  }
+  if (document.querySelector("#diagram-lightbox") || smartRedoState) return;
   if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return;
   if (!currentBookId || !currentUnitId || currentUnitId === WRONG_REVIEW_ID) return;
   if (event.key === "ArrowLeft") goAdjacentUnit(-1);
@@ -1726,9 +2070,7 @@ async function main() {
     await loadSettings();
     await loadLibrary();
     updateSettingsButton();
-    updateExamPill();
     renderHome();
-    setInterval(updateExamPill, 60000);
   } catch (error) {
     app.innerHTML = `<div class="empty-state">书库加载失败：${escapeHtml(error.message)}<br>请重新启动应用；如果一直失败，检查用户数据目录里的 catalog.json 是否损坏。</div>`;
   }
@@ -1737,21 +2079,47 @@ async function main() {
 /* ---------------- 新增书籍 / 导出 / 导入 ---------------- */
 
 let importState = null;
+let smartRedoState = null;
 
-function settingsSourceLabel(source) {
-  if (source === "settings") return "保存在本机设置里";
-  if (source === "env") return "来自环境变量 DEEPSEEK_API_KEY";
-  if (source === "env-file") return "来自项目 .env 文件";
-  return "尚未配置";
+function emptyProviderInfo() {
+  return { hasKey: false, baseUrl: "", model: "", source: "", custom: false, ownKey: false };
+}
+
+function providerInfo(data) {
+  const source = data && typeof data === "object" ? data : {};
+  return {
+    hasKey: Boolean(source.hasKey),
+    baseUrl: String(source.baseUrl || ""),
+    model: String(source.model || ""),
+    source: String(source.source || ""),
+    custom: Boolean(source.custom),
+    ownKey: Boolean(source.ownKey),
+  };
+}
+
+function applySettingsSummary(data) {
+  const payload = data && typeof data === "object" ? data : {};
+  const fallbackMain = { hasKey: payload.hasKey, source: payload.source };
+  const main = providerInfo(payload.main || fallbackMain);
+  const smart = providerInfo(payload.smart || fallbackMain);
+  const diagram = providerInfo(payload.diagram || fallbackMain);
+  appSettings = {
+    main,
+    smart,
+    diagram,
+    hasKey: main.hasKey,
+    source: main.source,
+  };
 }
 
 function updateSettingsButton() {
   const button = document.querySelector('[data-action="open-settings"]');
   if (!button) return;
-  button.classList.toggle("has-key", Boolean(appSettings.hasKey));
-  button.title = appSettings.hasKey
-    ? `API 已配置：${appSettings.keyMask || "已设置"} · ${settingsSourceLabel(appSettings.source)}`
-    : "配置 DeepSeek API Key";
+  const ready = Boolean(appSettings.main.hasKey);
+  button.classList.toggle("has-key", ready);
+  button.title = ready
+    ? `主 API：${appSettings.main.model} · ${appSettings.main.baseUrl}`
+    : "配置 AI API";
 }
 
 async function loadSettings() {
@@ -1759,19 +2127,25 @@ async function loadSettings() {
     const response = await fetch("/api/settings");
     if (!response.ok) return;
     const data = await response.json();
-    appSettings = {
-      hasKey: Boolean(data.hasKey),
-      keyMask: String(data.keyMask || ""),
-      source: String(data.source || ""),
-    };
+    applySettingsSummary(data);
     updateSettingsButton();
   } catch {
     /* 设置读不到时保留未配置状态，具体错误等用户打开设置再处理 */
   }
 }
 
+function editStateFrom(info) {
+  return { apiKey: "", baseUrl: info.baseUrl || "", model: info.model || "" };
+}
+
 function openSettings() {
-  settingsState = { value: "", busy: false, error: "" };
+  settingsState = {
+    main: editStateFrom(appSettings.main),
+    smart: Object.assign(editStateFrom(appSettings.smart), { custom: Boolean(appSettings.smart.custom) }),
+    diagram: Object.assign(editStateFrom(appSettings.diagram), { custom: Boolean(appSettings.diagram.custom) }),
+    busy: false,
+    error: "",
+  };
   renderSettingsModal();
 }
 
@@ -1786,6 +2160,50 @@ function closeSettings() {
   document.body.classList.remove("modal-open");
 }
 
+function apiProviderCard(name, title, subtitle) {
+  const info = appSettings[name] || emptyProviderInfo();
+  const state = settingsState[name];
+  const custom = Boolean(state.custom);
+  const keyHint = info.ownKey
+    ? "已填写，留空保持不变"
+    : "留空则使用主 API 的 Key";
+  const effective = custom
+    ? `单独调用：${escapeHtml(state.baseUrl || info.baseUrl || "主 API")} · ${escapeHtml(state.model || info.model || "主 API 模型")}`
+    : `当前继承主 API：${escapeHtml(info.baseUrl || appSettings.main.baseUrl || "尚未配置")} · ${escapeHtml(info.model || appSettings.main.model || "尚未配置")}`;
+  return `
+    <section class="api-config-card ${custom ? "custom" : "inherited"}">
+      <div class="api-config-head">
+        <div>
+          <p class="settings-kicker">OPTIONAL PROVIDER</p>
+          <h3>${escapeHtml(title)}</h3>
+          <p>${escapeHtml(subtitle)}</p>
+        </div>
+        <label class="api-inherit">
+          <input type="checkbox" data-provider-main="${name}" ${custom ? "" : "checked"} />
+          <span>使用主 API</span>
+        </label>
+      </div>
+      <div class="api-override" ${custom ? "" : "hidden"}>
+        <div class="api-grid">
+          <label class="import-field wide">
+            <span>Base URL</span>
+            <input type="text" data-setting="${name}.baseUrl" value="${escapeHtml(state.baseUrl)}" placeholder="留空则用主 API 的地址" spellcheck="false" />
+          </label>
+          <label class="import-field wide">
+            <span>模型</span>
+            <input type="text" data-setting="${name}.model" value="${escapeHtml(state.model)}" placeholder="留空则用主 API 的模型" spellcheck="false" />
+          </label>
+          <label class="import-field wide">
+            <span>API Key</span>
+            <input type="password" data-setting="${name}.apiKey" value="${escapeHtml(state.apiKey)}" placeholder="${escapeHtml(keyHint)}" autocomplete="off" spellcheck="false" />
+          </label>
+        </div>
+      </div>
+      <p class="api-effective">${effective}</p>
+    </section>
+  `;
+}
+
 function renderSettingsModal() {
   const root = document.querySelector("#modal-root");
   if (!root) return;
@@ -1798,65 +2216,115 @@ function renderSettingsModal() {
   }
   document.body.classList.add("modal-open");
   const state = settingsState;
+  const mainInfo = appSettings.main;
+  const mainKeyHint = mainInfo.hasKey ? "已填写，留空保持不变" : "填写你的 API Key";
   root.innerHTML = `
     <div class="modal-backdrop" data-action="close-settings">
       <div class="import-dialog settings-dialog" role="dialog" aria-modal="true" aria-label="设置">
         <header class="import-head">
           <div>
             <p class="settings-kicker">LOCAL ONLY · 只存本机</p>
-            <h2>AI 与密钥设置</h2>
+            <h2>AI 与 API 设置</h2>
           </div>
           <button class="modal-close" type="button" data-action="close-settings" aria-label="关闭" ${state.busy ? "disabled" : ""}>×</button>
         </header>
         <div class="import-body settings-body">
-          <section class="settings-status ${appSettings.hasKey ? "configured" : "empty"}">
-            <span class="settings-dot" aria-hidden="true"></span>
-            <div>
-              <strong>${appSettings.hasKey ? "API 已配置" : "还没有配置 API"}</strong>
-              <p>${appSettings.hasKey
-                ? `${escapeHtml(appSettings.keyMask || "sk-••••")} · ${escapeHtml(settingsSourceLabel(appSettings.source))}`
-                : "配置后，AI 助教、AI 图解和智能制作才能工作。"}</p>
+          <section class="api-config-card primary">
+            <div class="api-config-head">
+              <div>
+                <p class="settings-kicker">PRIMARY PROVIDER</p>
+                <h3>主 API</h3>
+                <p>AI 助教默认调用这组配置；其他用途没单独设置时也用它。</p>
+              </div>
+              <span class="api-status ${mainInfo.hasKey ? "ok" : "missing"}">${mainInfo.hasKey ? "已填写" : "未填写"}</span>
             </div>
+            <div class="api-grid">
+              <label class="import-field wide">
+                <span>Base URL</span>
+                <input type="text" data-setting="main.baseUrl" value="${escapeHtml(state.main.baseUrl)}" placeholder="https://api.deepseek.com" spellcheck="false" />
+              </label>
+              <label class="import-field wide">
+                <span>模型</span>
+                <input type="text" data-setting="main.model" value="${escapeHtml(state.main.model)}" placeholder="deepseek-chat" spellcheck="false" />
+              </label>
+              <label class="import-field wide">
+                <span>API Key</span>
+                <input type="password" data-setting="main.apiKey" value="${escapeHtml(state.main.apiKey)}" placeholder="${mainKeyHint}" autocomplete="off" spellcheck="false" />
+              </label>
+            </div>
+            <p class="settings-note">兼容 DeepSeek、OpenAI 以及任何提供 <code>/chat/completions</code> 的服务。Base URL 可填 <code>https://api.deepseek.com</code> 或 <code>https://api.openai.com/v1</code>。</p>
           </section>
 
-          <label class="import-field">
-            <span>DeepSeek API Key</span>
-            <input type="password" id="settings-key" value="${escapeHtml(state.value)}" placeholder="sk-..." autocomplete="off" spellcheck="false" ${state.busy ? "disabled" : ""} />
-          </label>
-          <p class="settings-note">密钥只保存在这台电脑的应用数据目录，不会写进书籍、导出包或日志。换电脑时需要重新填写。密钥可在 DeepSeek 开放平台创建。</p>
+          ${apiProviderCard("smart", "智能拆卡 API", "制作书籍时，用 AI 把章节拆成知识卡片。不设置就跟随主 API。")}
+          ${apiProviderCard("diagram", "AI 图解 API", "生成流程图、概念关系图和时间轴。不设置就跟随主 API。")}
+
           <div class="settings-actions">
-            <button class="small-button" type="button" data-action="clear-settings" ${!appSettings.hasKey || appSettings.source !== "settings" || state.busy ? "disabled" : ""}>清除本机密钥</button>
-            <span class="settings-source">当前来源：${escapeHtml(settingsSourceLabel(appSettings.source))}</span>
+            <button class="small-button" type="button" data-action="clear-settings" ${state.busy ? "disabled" : ""}>清除本机全部 API 配置</button>
+            <span class="settings-source">Key 只保存在这台电脑，不写进书籍或导出包。</span>
           </div>
         </div>
         <footer class="import-foot">
           ${state.error ? `<p class="import-error">${escapeHtml(state.error)}</p>` : "<span></span>"}
           <div class="import-actions">
             <button class="small-button" type="button" data-action="close-settings" ${state.busy ? "disabled" : ""}>取消</button>
-            <button class="small-button primary" type="button" data-action="save-settings" ${state.busy ? "disabled" : ""}>${state.busy ? "正在保存…" : "保存密钥"}</button>
+            <button class="small-button primary" type="button" data-action="save-settings" ${state.busy ? "disabled" : ""}>${state.busy ? "正在保存…" : "保存配置"}</button>
           </div>
         </footer>
       </div>
     </div>
   `;
-  const input = root.querySelector("#settings-key");
-  if (input) {
+  root.querySelectorAll("[data-setting]").forEach((input) => {
     input.addEventListener("input", () => {
-      if (settingsState) settingsState.value = input.value;
+      if (!settingsState) return;
+      const [provider, field] = String(input.dataset.setting || "").split(".");
+      if (settingsState[provider] && field) settingsState[provider][field] = input.value;
     });
-    if (!state.busy) input.focus();
-  }
+  });
+  root.querySelectorAll("[data-provider-main]").forEach((box) => {
+    box.addEventListener("change", () => {
+      if (!settingsState) return;
+      const name = box.dataset.providerMain;
+      const target = settingsState[name];
+      if (!target) return;
+      target.custom = !box.checked;
+      if (target.custom) {
+        if (!target.baseUrl) target.baseUrl = appSettings[name].baseUrl || appSettings.main.baseUrl || "";
+        if (!target.model) target.model = appSettings[name].model || appSettings.main.model || "";
+      }
+      renderSettingsModal();
+    });
+  });
+  const first = root.querySelector('[data-setting="main.baseUrl"]');
+  if (first && !state.busy) first.focus();
 }
 
 async function saveSettings() {
   if (!settingsState || settingsState.busy) return;
-  const key = String(document.querySelector("#settings-key")?.value || settingsState.value || "").trim();
-  if (!key) {
-    settingsState.error = "请先填写 DeepSeek API Key。";
+  const main = settingsState.main;
+  if (!String(main.baseUrl || "").trim()) {
+    settingsState.error = "请填写主 API 的 Base URL。";
     renderSettingsModal();
     return;
   }
-  settingsState.value = key;
+  if (!String(main.model || "").trim()) {
+    settingsState.error = "请填写主 API 的模型名。";
+    renderSettingsModal();
+    return;
+  }
+  if (!String(main.apiKey || "").trim() && !appSettings.main.hasKey) {
+    settingsState.error = "请填写主 API 的 Key。";
+    renderSettingsModal();
+    return;
+  }
+  const body = {
+    main: { apiKey: main.apiKey, baseUrl: main.baseUrl, model: main.model },
+    smart: settingsState.smart.custom
+      ? { apiKey: settingsState.smart.apiKey, baseUrl: settingsState.smart.baseUrl, model: settingsState.smart.model }
+      : { useMain: true },
+    diagram: settingsState.diagram.custom
+      ? { apiKey: settingsState.diagram.apiKey, baseUrl: settingsState.diagram.baseUrl, model: settingsState.diagram.model }
+      : { useMain: true },
+  };
   settingsState.busy = true;
   settingsState.error = "";
   renderSettingsModal();
@@ -1864,23 +2332,18 @@ async function saveSettings() {
     const response = await fetch("/api/settings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ apiKey: key }),
+      body: JSON.stringify(body),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `保存失败（${response.status}）`);
-    appSettings = {
-      hasKey: Boolean(data.hasKey),
-      keyMask: String(data.keyMask || ""),
-      source: String(data.source || "settings"),
-    };
+    applySettingsSummary(data);
     updateSettingsButton();
-    if (importState && /API Key|智能制作需要/.test(importState.error || "")) importState.error = "";
+    if (importState && /API|智能制作/.test(importState.error || "")) importState.error = "";
     closeSettings();
-    toast("API Key 已保存，现在可以使用 AI 功能");
+    toast("API 配置已保存");
   } catch (error) {
-    if (!settingsState) settingsState = { value: key, busy: false, error: "" };
+    if (!settingsState) settingsState = { main: editStateFrom(appSettings.main), smart: Object.assign(editStateFrom(appSettings.smart), { custom: Boolean(appSettings.smart.custom) }), diagram: Object.assign(editStateFrom(appSettings.diagram), { custom: Boolean(appSettings.diagram.custom) }), busy: false, error: "" };
     settingsState.busy = false;
-    settingsState.value = key;
     settingsState.error = error.message;
     renderSettingsModal();
   }
@@ -1888,38 +2351,25 @@ async function saveSettings() {
 
 async function clearSettings() {
   if (!settingsState || settingsState.busy) return;
-  if (!window.confirm("清除本机保存的 API Key？如果还配置了环境变量，AI 仍会使用环境变量里的密钥。")) return;
+  if (!window.confirm("清除本机保存的全部 API 配置？如果还配置了环境变量，AI 仍会使用环境变量。")) return;
   settingsState.busy = true;
   settingsState.error = "";
   renderSettingsModal();
   try {
-    const response = await fetch("/api/settings/key", { method: "DELETE" });
+    const response = await fetch("/api/settings", { method: "DELETE" });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `清除失败（${response.status}）`);
-    appSettings = {
-      hasKey: Boolean(data.hasKey),
-      keyMask: String(data.keyMask || ""),
-      source: String(data.source || ""),
-    };
+    applySettingsSummary(data);
     updateSettingsButton();
-    settingsState.busy = false;
-    settingsState.value = "";
-    if (appSettings.hasKey) {
-      settingsState.error = "";
-      renderSettingsModal();
-      toast(`本机密钥已清除；当前仍在使用${settingsSourceLabel(appSettings.source)}`);
-    } else {
-      closeSettings();
-      toast("API Key 已清除");
-    }
+    closeSettings();
+    toast(appSettings.main.hasKey ? "本机 Key 已清除，当前仍在使用环境变量" : "本机 API 配置已清除");
   } catch (error) {
-    if (!settingsState) settingsState = { value: "", busy: false, error: "" };
+    if (!settingsState) return;
     settingsState.busy = false;
     settingsState.error = error.message;
     renderSettingsModal();
   }
 }
-
 function toast(message, isError = false) {
   let box = document.querySelector("#toast");
   if (!box) {
@@ -1996,12 +2446,12 @@ function renderImportModal() {
             <strong>普通制作</strong>
             <span>按文档结构快速拆分，几秒完成。</span>
           </button>
-          <button class="quality-choice ${state.smart ? "active" : ""} ${appSettings.hasKey ? "" : "needs-key"}" type="button" data-action="set-smart" data-smart="1">
+          <button class="quality-choice ${state.smart ? "active" : ""} ${appSettings.smart.hasKey ? "" : "needs-key"}" type="button" data-action="set-smart" data-smart="1">
             <strong>智能制作 <em class="smart-badge">AI</em></strong>
             <span>AI 逐节提炼知识卡片，并给每张卡片找原文定位；较慢，需要 API Key。</span>
           </button>
         </div>
-        ${appSettings.hasKey ? "" : '<p class="smart-key-note">还没有配置 API Key。智能制作需要先在右上角「设置」里填写。</p>'}
+        ${appSettings.smart.hasKey ? "" : '<p class="smart-key-note">还没有可用的拆卡 API。智能制作需要先在右上角「设置」里配置主 API，或单独配置智能拆卡 API。</p>'}
       </div>`;
   let body;
   if (state.busy) {
@@ -2084,8 +2534,8 @@ function renderImportModal() {
 async function submitImport() {
   const state = importState;
   if (!state || !state.file || state.busy) return;
-  if (state.smart && !appSettings.hasKey) {
-    state.error = "智能制作需要先在右上角「设置」里配置 API Key。";
+  if (state.smart && !appSettings.smart.hasKey) {
+    state.error = "智能制作需要先在右上角「设置」里配置主 API，或单独配置智能拆卡 API。";
     renderImportModal();
     return;
   }
@@ -2112,7 +2562,6 @@ async function submitImport() {
     await loadBook(data.book.id);
     importState = null;
     renderImportModal();
-    updateExamPill();
     renderHome();
     let message = `《${data.book.title}》已加入书架`;
     if (smartRequested) message += smartCompleted ? " · AI 拆卡完成" : " · 已按普通方式完成";
@@ -2122,6 +2571,159 @@ async function submitImport() {
     state.busy = false;
     state.error = error.message;
     renderImportModal();
+  }
+}
+
+/* ---------------- 选章节，用 AI 重做卡片 ---------------- */
+
+const SMART_REDO_MIN_CHARS = 60;
+
+function smartRedoUnits(book) {
+  return getUnits(book.id).filter((unit) => String(unit.content || "").trim().length >= SMART_REDO_MIN_CHARS);
+}
+
+function openSmartRedo() {
+  const book = books[currentBookId];
+  const unit = getUnit(currentBookId, currentUnitId);
+  if (!book || !unit) return;
+  if (isQuiz(book) || book.pdfMode) {
+    toast("这本书没有可拆分的正文，无法重做知识卡片", true);
+    return;
+  }
+  if (!appSettings.smart.hasKey && !appSettings.main.hasKey) {
+    toast("先去设置里配置 API，才能让 AI 重做卡片");
+    openSettings();
+    return;
+  }
+  const units = smartRedoUnits(book);
+  if (!units.length) {
+    toast("没有找到足够长的正文，暂时无法重做卡片", true);
+    return;
+  }
+  smartRedoState = {
+    bookId: book.id,
+    selected: new Set([unit.id]),
+    busy: false,
+    error: "",
+  };
+  renderSmartRedoModal();
+}
+
+function closeSmartRedo(force = false) {
+  if (!smartRedoState || (smartRedoState.busy && !force)) return;
+  smartRedoState = null;
+  renderSmartRedoModal();
+}
+
+function syncSmartRedoSelection() {
+  if (!smartRedoState) return;
+  const count = smartRedoState.selected.size;
+  document.querySelectorAll("[data-smart-count]").forEach((node) => { node.textContent = String(count); });
+  const run = document.querySelector('[data-action="run-smart-redo"]');
+  if (run) {
+    run.disabled = smartRedoState.busy || count === 0;
+    run.textContent = smartRedoState.busy ? "正在重做…" : `开始重做（${count} 章）`;
+  }
+}
+
+function renderSmartRedoModal() {
+  const root = document.querySelector("#modal-root");
+  if (!root) return;
+  if (!smartRedoState) {
+    if (!settingsState && !importState && !document.querySelector("#diagram-lightbox")) {
+      root.innerHTML = "";
+      document.body.classList.remove("modal-open");
+    }
+    return;
+  }
+  const book = books[smartRedoState.bookId];
+  const units = book ? smartRedoUnits(book) : [];
+  const selectedCount = smartRedoState.selected.size;
+  document.body.classList.add("modal-open");
+  root.innerHTML = `
+    <div class="modal-backdrop" data-action="close-smart-redo">
+      <div class="import-dialog smart-redo-dialog" role="dialog" aria-modal="true" aria-label="AI 重做知识卡片">
+        <header class="import-head">
+          <div>
+            <p class="settings-kicker">SMART REBUILD · 按章节重做</p>
+            <h2>让 AI 重新拆卡片</h2>
+            <p class="smart-redo-sub">《${escapeHtml(book?.title || "当前书籍")}》· 可多选章节，将调用设置中的智能拆卡 API 逐章处理。</p>
+          </div>
+          <button class="modal-close" type="button" data-action="close-smart-redo" aria-label="关闭" ${smartRedoState.busy ? "disabled" : ""}>×</button>
+        </header>
+        <div class="import-body smart-redo-body">
+          <div class="smart-redo-toolbar">
+            <span>已选 <strong data-smart-count>${selectedCount}</strong> / ${units.length} 章</span>
+            <div>
+              <button class="tiny-button" type="button" data-action="select-all-units" ${smartRedoState.busy ? "disabled" : ""}>全选</button>
+              <button class="tiny-button" type="button" data-action="clear-selection" ${smartRedoState.busy ? "disabled" : ""}>清空</button>
+            </div>
+          </div>
+          ${smartRedoState.busy ? `<div class="smart-redo-progress"><span></span><p>AI 正在逐章阅读并重做卡片，章节越多耗时越长，请保持窗口打开。</p></div>` : ""}
+          ${smartRedoState.error ? `<p class="import-error">${escapeHtml(smartRedoState.error)}</p>` : ""}
+          <div class="smart-unit-list">
+            ${units.map((unit) => {
+              const active = smartRedoState.selected.has(unit.id);
+              const smartReady = Boolean(unit.smart && Array.isArray(unit.smart.cards) && unit.smart.cards.length);
+              return `<label class="smart-unit-row ${active ? "selected" : ""}">
+                <input type="checkbox" data-action="toggle-select-unit" data-unit="${escapeHtml(unit.id)}" ${active ? "checked" : ""} ${smartRedoState.busy ? "disabled" : ""} />
+                <span class="smart-unit-copy">
+                  <strong>${escapeHtml(unit.title)}</strong>
+                  <small>${String(unit.content || "").length} 字${smartReady ? " · 已有 AI 卡片" : " · 目前是普通拆分"}</small>
+                </span>
+                ${smartReady ? '<em class="smart-ready-tag">AI</em>' : ""}
+              </label>`;
+            }).join("")}
+          </div>
+          <p class="smart-redo-note">重做失败不会覆盖原卡片；只有成功拆出的章节才会更新。</p>
+        </div>
+        <footer class="import-foot">
+          <span></span>
+          <div class="import-actions">
+            <button class="small-button" type="button" data-action="close-smart-redo" ${smartRedoState.busy ? "disabled" : ""}>取消</button>
+            <button class="small-button primary" type="button" data-action="run-smart-redo" ${smartRedoState.busy || selectedCount === 0 ? "disabled" : ""}>${smartRedoState.busy ? "正在重做…" : `开始重做（${selectedCount} 章）`}</button>
+          </div>
+        </footer>
+      </div>
+    </div>
+  `;
+}
+
+async function runSmartRedo() {
+  const state = smartRedoState;
+  if (!state || state.busy) return;
+  const unitIds = Array.from(state.selected);
+  if (!unitIds.length) {
+    state.error = "至少选择一章再开始。";
+    renderSmartRedoModal();
+    return;
+  }
+  const bookId = state.bookId;
+  state.busy = true;
+  state.error = "";
+  renderSmartRedoModal();
+  try {
+    const response = await fetch(`/api/book/${encodeURIComponent(bookId)}/smart-cards`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ unitIds }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `重做失败（${response.status}）`);
+    await loadBook(bookId);
+    smartRedoState = null;
+    renderSmartRedoModal();
+    favoriteOnly = false;
+    readerTab = "cards";
+    renderBook(bookId, currentUnitId, { tab: "cards" });
+    requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "auto" }));
+    const warnings = Array.isArray(data.warnings) ? data.warnings.filter(Boolean) : [];
+    const summary = `AI 卡片已重做：成功 ${data.succeeded || 0} / ${data.processed || unitIds.length} 章`;
+    toast(warnings.length ? `${summary} · ${warnings[0]}` : summary, Number(data.succeeded || 0) === 0);
+  } catch (error) {
+    state.busy = false;
+    state.error = error.message;
+    renderSmartRedoModal();
   }
 }
 
@@ -2175,8 +2777,7 @@ function openInstall() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "导入失败");
       await loadBook(data.book.id);
-      updateExamPill();
-      renderHome();
+        renderHome();
       toast(`《${data.book.title}》已导入书架`);
     } catch (error) {
       toast(`导入失败：${error.message}`, true);
@@ -2201,4 +2802,5 @@ document.addEventListener("keydown", (event) => {
   if (importState && !importState.busy) closeImport();
 });
 
+window.addEventListener("resize", syncStickyHeights);
 main();
