@@ -139,9 +139,14 @@ node --check server.js
 node --check public/app.js
 ```
 
+
 V4 已用临时数据目录完成浏览器与接口验证：
 
 - 首页只有一本《Agent》，无军理倒计时、无本科生手册。
 - 阅读页滚动后三个视图页签仍吸顶，切换视图不会回到页面顶部。
 - 主 API、智能拆卡 API、AI 图解 API 分别请求到各自配置的地址和模型；图解 Key 留空时正确继承主 API。
 - 设置接口只返回掩码，书籍 JSON 和 `.zhuye` 导出包中扫描不到测试 Key。
+
+## 迭代提示词
+
+v1–v4 的开发提示词按版本归档在 [`docs/prompts/`](docs/prompts/README.md)，保留原文。
