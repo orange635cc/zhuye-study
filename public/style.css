@@ -1090,7 +1090,9 @@ button {
   list-style: none;
 }
 
-.option-list li {
+.question-option {
+  display: block;
+  width: 100%;
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -1098,6 +1100,24 @@ button {
   font-size: 14px;
   line-height: 1.65;
   overflow-wrap: anywhere;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.question-option:hover {
+  border-color: var(--accent, var(--agent));
+}
+
+.question-option.selected {
+  border-color: var(--accent, var(--agent));
+  background: var(--accent-soft, var(--agent-soft));
+  box-shadow: inset 3px 0 var(--accent, var(--agent));
+}
+
+.question-option:focus-visible {
+  outline: 2px solid var(--accent, var(--agent));
+  outline-offset: 2px;
 }
 
 .question-actions {
@@ -1105,6 +1125,16 @@ button {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+.quiz-verdict {
+  padding: 10px 12px;
+  border-left: 3px solid currentColor;
+  font-weight: 600;
+  background: var(--paper-deep);
+}
+.quiz-verdict.correct { color: #1b5e4a; background: #e2eee9; }
+.quiz-verdict.incorrect { color: #a52e26; background: #f7e6e3; }
+.quiz-verdict.unverified { color: #705018; background: #f8efda; }
 
 .small-button {
   padding: 7px 14px;

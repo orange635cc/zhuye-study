@@ -2,8 +2,13 @@
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
-const { extractDocument } = require("./src/extract.js");
+const { randomUUID } = require("crypto");
+const { extractDocument, sniffKind } = require("./src/extract.js");
+const { extractVisionPdf, visionOptions } = require("./src/vision.js");
+const { withProviderRetry } = require("./src/ai-retry.js");
 const { buildLearnBook } = require("./src/build-book.js");
+const { buildAiBook } = require("./src/ai-book.js");
+const { buildAiQuiz } = require("./src/ai-quiz.js");
 const { buildQuizBook } = require("./src/build-quiz.js");
 const { readZip, writeZip } = require("./src/zip.js");
 
@@ -160,8 +165,9 @@ const MAX_UPLOAD = 120 * 1024 * 1024;
 const ACCENTS = ["#1F5F7A", "#1B5E4A", "#B23A2F", "#7A4E8C", "#A8642A", "#2F6F6B"];
 const BUILTIN_BOOKS = [
   { id: "agent", file: "agent.json", kind: "learn" },
+  { id: "military-2026-verified", file: "military.json", kind: "quiz", sourceFile: "military-2026.pdf", sourceName: "2026军事理论题库.pdf" },
 ];
-/* V4 起默认书库只保留 Agent；旧版本播种过的手册和军理书会在启动时清掉。 */
+/* V5 默认 Agent 与校对版军理题库；旧版三书种子继续退役。 */
 const RETIRED_BUILTIN_IDS = ["handbook", "military"];
 
 const MIME_TYPES = {
@@ -302,6 +308,9 @@ function seedBuiltins() {
     }
     const existing = catalog.books.find((item) => item.id === entry.id);
     const book = readJson(target, null);
+    if (entry.sourceFile && !findSavedFile(entry.id)) {
+      saveSourceFile(entry.id, entry.sourceName, fs.readFileSync(path.join(BUILTIN_DIR, entry.sourceFile)));
+    }
     if (book && (!existing || existing.kind !== (book.kind === "quiz" ? "quiz" : "learn"))) {
       catalog.books = catalog.books.filter((item) => item.id !== entry.id);
       catalog.books.push(metaOf(book, { builtin: true, addedAt: existing ? existing.addedAt : Date.now() }));
@@ -397,7 +406,11 @@ function header(request, name, fallback = "") {
 
 /* 非流式调用：智能制作需要一次性拿到结构化 JSON */
 async function callProvider(name, messages, options = {}) {
-  const config = resolveProvider(name);
+  return withProviderRetry(() => providerAttempt(name, messages, options));
+}
+
+async function providerAttempt(name, messages, options = {}) {
+  const config = options.providerConfig || resolveProvider(name);
   const label = PROVIDER_LABELS[name] || "AI API";
   if (!config.key) {
     const error = new Error(`还没有配置${label}。请点右上角「设置」填写 API Key。`);
@@ -414,29 +427,43 @@ async function callProvider(name, messages, options = {}) {
         Authorization: `Bearer ${config.key}`,
       },
       body: JSON.stringify({
-        model: config.model,
+        model: options.model || config.model,
         stream: false,
         temperature: options.temperature == null ? 0.25 : options.temperature,
         max_tokens: options.maxTokens || 1800,
         messages,
+        ...(options.thinking ? { thinking: options.thinking } : {}),
       }),
       signal: controller.signal,
     });
     if (!response.ok) {
-      const detail = await response.text().catch(() => "");
+      /* 上游可能回显 Authorization，不保存或透传原始错误正文。 */
+      if (response.body) await response.body.cancel().catch(() => {});
       const error = new Error(response.status === 401 || response.status === 403
         ? "API Key 无效或没有权限，请到设置里检查"
         : response.status === 404
           ? "接口地址不正确，请检查 Base URL 是否包含 /v1"
           : `AI 服务返回错误：${response.status}`);
       error.status = response.status;
-      error.detail = detail.slice(0, 300);
+      const retryAfter = response.headers.get("retry-after");
+      error.retryAfterMs = /^\d+(?:\.\d+)?$/.test(retryAfter || "")
+        ? Number(retryAfter) * 1000 : Math.max(0, Date.parse(retryAfter || "") - Date.now()) || 0;
       throw error;
     }
     const data = await response.json();
+    if (data.choices?.[0]?.finish_reason === "length") throw new Error("AI 返回内容被长度限制截断，请拆小文档或更换模型后重试");
     return String(data.choices?.[0]?.message?.content || "");
   } catch (error) {
-    if (error.name === "AbortError") throw new Error("AI 响应超时，请稍后重试");
+    if (error.name === "AbortError" || error.name === "TimeoutError") {
+      const timeout = new Error("AI 响应超时，请稍后重试");
+      timeout.code = "AI_TIMEOUT";
+      throw timeout;
+    }
+    if (error instanceof TypeError && /fetch failed|terminated|network/i.test(error.message)) {
+      const network = new Error("连接 AI 服务失败（网络中断或连接被关闭），请检查网络后重试");
+      network.code = "AI_NETWORK";
+      throw network;
+    }
     throw error;
   } finally {
     clearTimeout(timer);
@@ -482,6 +509,7 @@ function normalizeSmartCards(raw, unit) {
       : [];
   const seen = new Set();
   const cards = [];
+  const sourceText = String(unit.content || "").replace(/\s+/g, " ").trim();
   for (const item of source) {
     if (!item || typeof item !== "object") continue;
     const title = String(item.title || "").replace(/\s+/g, " ").trim().slice(0, 42);
@@ -499,10 +527,11 @@ function normalizeSmartCards(raw, unit) {
       .slice(0, 4);
     if (!points.length) continue;
     seen.add(title);
+    const quote = String(item.quote || "").replace(/\s+/g, " ").trim().slice(0, 120);
     cards.push({
       title,
       points,
-      quote: String(item.quote || "").replace(/\s+/g, " ").trim().slice(0, 120),
+      quote: quote && sourceText.includes(quote) ? quote : "",
     });
     if (cards.length >= 10) break;
   }
@@ -651,14 +680,14 @@ async function handleAsk(request, response) {
       body: JSON.stringify(payload),
     });
     if (!upstream.ok) {
-      const errorText = await upstream.text();
+      if (upstream.body) await upstream.body.cancel().catch(() => {});
       const message = upstream.status === 401 || upstream.status === 403
         ? "API Key 无效或没有权限，请到设置里检查"
         : upstream.status === 404
           ? "接口地址不正确，请检查 Base URL 是否包含 /v1"
           : `AI 服务返回错误：${upstream.status}`;
       response.writeHead(upstream.status, { "Content-Type": "application/json; charset=utf-8" });
-      response.end(JSON.stringify({ error: message, detail: errorText.slice(0, 500) }));
+      response.end(JSON.stringify({ error: message }));
       return;
     }
     response.writeHead(200, {
@@ -667,8 +696,9 @@ async function handleAsk(request, response) {
       "X-Accel-Buffering": "no",
     });
     let buffer = "";
+    const decoder = new TextDecoder();
     for await (const chunk of upstream.body) {
-      buffer += Buffer.from(chunk).toString("utf8");
+      buffer += decoder.decode(chunk, { stream: true });
       let newlineIndex;
       while ((newlineIndex = buffer.indexOf("\n")) >= 0) {
         const line = buffer.slice(0, newlineIndex).trim();
@@ -740,7 +770,9 @@ function nextAccent(catalog) {
   return ACCENTS[catalog.books.length % ACCENTS.length];
 }
 
-function registerBook(book, catalog, extra) {
+function registerBook(book, extra) {
+  // 异步解析期间书架可能已变化；提交时读取最新索引，并同步完成写回。
+  const catalog = readCatalog();
   const meta = metaOf(book, Object.assign({ addedAt: Date.now() }, extra || {}));
   catalog.books = catalog.books.filter((item) => item.id !== book.id);
   catalog.books.push(meta);
@@ -813,7 +845,7 @@ function handleSettingsClear(response) {
 
 async function handleImport(request, response) {
   const kind = header(request, "x-book-mode", "learn") === "quiz" ? "quiz" : "learn";
-  const smartRequested = header(request, "x-book-smart", "") === "1";
+  const smartRequested = header(request, "x-book-smart", kind === "quiz" ? "1" : "") === "1";
   const originalName = header(request, "x-file-name", "上传文件");
   const wantedTitle = header(request, "x-book-title", "");
   const buffer = await readBinaryBody(request);
@@ -822,11 +854,20 @@ async function handleImport(request, response) {
     throw new Error("智能制作需要先配置主 API，或在设置里单独配置智能拆卡 API，再回来选「智能制作」。");
   }
   const catalog = readCatalog();
-  const id = uniqueId("b" + Date.now().toString(36));
+  const id = uniqueId("b" + randomUUID().replace(/-/g, ""));
   let extract;
+  const useVision = smartRequested && sniffKind(originalName, buffer) === "pdf";
+  const visionProvider = useVision ? resolveProvider("smart") : null;
+  const visualOptions = useVision ? visionOptions(visionProvider) : null;
   try {
-    /* 扫描/图片版 PDF 会在这里自动走 Windows OCR，识别成可排版的正文 */
-    extract = await extractDocument(buffer, originalName, { ocr: true });
+    extract = useVision
+      ? await extractVisionPdf(buffer, (messages, options) => callProvider("smart", messages, { ...options, ...visualOptions, providerConfig: visionProvider }), {
+        cacheDir: path.join(DATA_DIR, "vision-cache"),
+        cacheIdentity: require("crypto").createHash("sha256").update(JSON.stringify([
+          visionProvider.baseUrl, visualOptions.model, visionProvider.key,
+        ])).digest("hex"),
+      })
+      : await extractDocument(buffer, originalName, { ocr: true });
   } catch (error) {
     throw new Error(`读不出这份文件的内容：${error.message}`);
   }
@@ -838,28 +879,25 @@ async function handleImport(request, response) {
     chunkSize: extract.stats && extract.stats.ocr ? 1800 : undefined,
   };
   const warnings = [];
+  if (useVision) warnings.push(`已由视觉模型 ${visualOptions.model} 直接阅读 PDF 页面；未使用本机 OCR。识别内容仍请对照原文核查。`);
+  if (extract.stats?.cacheHits) warnings.push(`已复用 ${extract.stats.cacheHits} 页已完成的视觉识别结果。`);
   if (extract.stats && extract.stats.ocr) {
     warnings.push("这是一份扫描版 PDF，已自动用本机 OCR 识别文字并重新排版。");
   }
-  const book = kind === "quiz" ? buildQuizBook(extract, meta) : buildLearnBook(extract, meta);
+  const smart = smartRequested;
+  const book = smart
+    ? await (kind === "quiz" ? buildAiQuiz : buildAiBook)(extract, meta, (messages, options) => callProvider("smart", messages, options))
+    : kind === "quiz" ? buildQuizBook(extract, meta) : buildLearnBook(extract, meta);
   if (!book.groups || book.groups.length === 0) {
     throw new Error("没能从这份文件里读出章节内容。如果是扫描版，可能是图片太模糊，OCR 没有认出文字。");
-  }
-  const smart = smartRequested && kind === "learn";
-  if (smartRequested && kind === "quiz") {
-    warnings.push("刷题模式仍按题目本身切分；智能拆卡目前用于学习模式。");
-  }
-  if (smart) {
-    const enriched = await smartEnrichBook(book);
-    if (enriched.warnings.length) warnings.push(...enriched.warnings);
-    book.smartMode = true;
   }
   book.id = id;
   book.kind = kind;
   book.builtin = false;
+  if (useVision) book.recognition = { engine: "vision-model", model: visualOptions.model, pages: extract.stats.pages, reusedPages: extract.stats.cacheHits || 0 };
   const savedName = saveSourceFile(id, originalName, buffer);
   writeJson(bookPath(id), book);
-  const result = registerBook(book, catalog, { builtin: false, fileName: savedName });
+  const result = registerBook(book, { builtin: false, fileName: savedName });
   return { meta: result, warnings: warnings.slice(0, 10), smart };
 }
 
@@ -911,6 +949,21 @@ function handleInstall(request, response) {
     const catalog = readCatalog();
     const id = uniqueId(incoming.id || "book");
     const book = Object.assign({}, incoming, { id, builtin: false });
+    /* 分享包不带进度；为导入书重新分配内部编号，避免副本共享题目/步骤/图解缓存。 */
+    const importedToc = book.toc || {};
+    const nextToc = {};
+    let unitIndex = 0;
+    let questionIndex = 0;
+    book.groups.forEach((group, groupIndex) => {
+      group.id = `${id}-group-${groupIndex + 1}`;
+      for (const unit of group.units || []) {
+        const previousId = unit.id;
+        unit.id = `${id}-unit-${++unitIndex}`;
+        if (Object.prototype.hasOwnProperty.call(importedToc, previousId)) nextToc[unit.id] = importedToc[previousId];
+        for (const question of unit.questions || []) question.id = `${id}-question-${++questionIndex}`;
+      }
+    });
+    book.toc = nextToc;
     writeJson(bookPath(id), book);
     let fileName = null;
     for (const [name, data] of files) {
@@ -918,7 +971,7 @@ function handleInstall(request, response) {
       fileName = saveSourceFile(id, name.slice(7), data);
       break;
     }
-    return registerBook(book, catalog, { builtin: false, fileName });
+    return registerBook(book, { builtin: false, fileName });
   });
 }
 

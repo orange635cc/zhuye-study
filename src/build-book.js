@@ -380,6 +380,30 @@ function structureFromAnchors(blocks, anchors, bookId, meta) {
   return result;
 }
 
+function splitLongBlock(block, limit) {
+  const parts = [];
+  let text = String(block.text || "");
+  while (text.length > limit) {
+    const head = text.slice(0, limit);
+    let end = limit;
+    const boundaries = Array.from(head.matchAll(/[。！？!?；;]["'”’）)\]】]*|\.(?=\s)/g));
+    const last = boundaries[boundaries.length - 1];
+    if (last && last.index + last[0].length >= limit * 0.5) end = last.index + last[0].length;
+    else {
+      const space = head.lastIndexOf(" ");
+      if (space >= limit * 0.5) end = space + 1;
+    }
+    // 无标点的超长内容也有上限，且不从 UTF-16 代理对中间截断。
+    if (/[\uD800-\uDBFF]/.test(text[end - 1])) end -= 1;
+    parts.push({ ...block, text: text.slice(0, end), br: true });
+    text = text.slice(end);
+  }
+  // finalize 会过滤不足 40 字的单元；短尾巴并入前片，防止丢正文。
+  if (text && text.trim().length < 40 && parts.length) parts[parts.length - 1].text += text;
+  else if (text) parts.push({ ...block, text });
+  return parts;
+}
+
 function structureFromLevels(blocks, bookId, meta, chunkSize) {
   const groups = [];
   const pushGroup = (title) => {
@@ -440,7 +464,8 @@ function structureFromLevels(blocks, bookId, meta, chunkSize) {
       buffer = [];
       size = 0;
     };
-    for (const block of blocks) {
+    for (const block of blocks.flatMap((item) => splitLongBlock(item, chunkSize))) {
+      if (buffer.length && size + block.text.length > chunkSize * 1.35) flush();
       buffer.push(block);
       size += block.text.length;
       const text = String(block.text || "").trim();

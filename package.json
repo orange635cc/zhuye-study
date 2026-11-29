@@ -1,7 +1,7 @@
 {
   "name": "zhuye-study",
   "productName": "逐页",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "description": "逐页 · 分章节带学桌面应用",
   "main": "electron/main.js",
   "private": true,

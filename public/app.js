@@ -36,6 +36,17 @@ let favoriteOnly = false;
 let aiVisible = window.innerWidth > 1280;
 let chatMessages = [];
 let chatBusy = false;
+let chatBookId = null;
+let chatController = null;
+
+function resetChatForBook(bookId) {
+  if (chatBookId === bookId) return;
+  if (chatController) chatController.abort();
+  chatController = null;
+  chatBusy = false;
+  chatMessages = [];
+  chatBookId = bookId;
+}
 let settingsState = null;
 let appSettings = {
   main: { hasKey: false, baseUrl: "", model: "", source: "", custom: false, ownKey: false },
@@ -53,16 +64,26 @@ function loadProgress() {
     completed: { agent: {} },
     lastUnit: { agent: null },
     questions: {},
+    quizSelections: {},
+    quizSubmitted: {},
     steps: {},
     favorites: {},
     bookmarks: {},
   };
   try {
+    // V5 发布要求：升级首次使用清空旧学习进度，之后正常保存。
+    if (localStorage.getItem("zhuye-progress-release") !== "5") {
+      for (const key of [progressKey, legacyProgressKey, "zhuye-diagram-v1", "sanshu-diagram-v1"]) localStorage.removeItem(key);
+      localStorage.setItem("zhuye-progress-release", "5");
+      return empty;
+    }
     const saved = JSON.parse(readStore(progressKey, legacyProgressKey) || "{}");
     return {
       completed: { ...empty.completed, ...(saved.completed || {}) },
       lastUnit: { ...empty.lastUnit, ...(saved.lastUnit || {}) },
       questions: saved.questions || {},
+      quizSelections: saved.quizSelections || {},
+      quizSubmitted: saved.quizSubmitted || {},
       steps: saved.steps || {},
       favorites: saved.favorites || {},
       bookmarks: saved.bookmarks || {},
@@ -374,6 +395,9 @@ function splitIntoSteps(text) {
 }
 
 function buildSteps(unit) {
+  if (Array.isArray(unit.aiBlocks) && unit.aiBlocks.length) {
+    return unit.aiBlocks.map((block) => ({ title: block.title, text: block.text }));
+  }
   if (!stepCache[unit.id]) stepCache[unit.id] = splitIntoSteps(unit.content);
   return stepCache[unit.id];
 }
@@ -616,6 +640,7 @@ function renderCardToolbar(book, unit) {
 
 function renderSmartCardPanel(book, unit, smart) {
   const cards = Array.isArray(smart.cards) ? smart.cards : [];
+  const sourceText = String(unit.content || "").replace(/\s+/g, " ").trim();
   const rows = cards.map((card, index) => {
     const key = cardFavoriteKey(book.id, unit.id, "smart", card.title || String(index));
     return { card, index, key, favorite: isCardFavorite(key) };
@@ -636,7 +661,8 @@ function renderSmartCardPanel(book, unit, smart) {
     <div class="card-grid smart-card-grid">
       ${visible
         .map(({ card, index, key, favorite }) => {
-          const quote = String(card.quote || "").trim();
+          const candidateQuote = String(card.quote || "").replace(/\s+/g, " ").trim();
+          const quote = candidateQuote && sourceText.includes(candidateQuote) ? candidateQuote : "";
           const stepIndex = quote ? findStepForQuote(unit, quote) : -1;
           return `
         <div class="card-cell ${favorite ? "starred" : ""}">
@@ -1108,6 +1134,7 @@ function bookCard(book) {
 }
 
 function renderHome() {
+  resetChatForBook(null);
   currentBookId = null;
   currentUnitId = null;
   const all = Object.values(books);
@@ -1183,6 +1210,7 @@ function refreshSidebar(book) {
   sidebar.outerHTML = renderSidebar(book);
   restoreSidebarScroll();
   bindSidebarScroll();
+  bindSidebarSearch(book);
 }
 
 function renderSidebar(book) {
@@ -1267,12 +1295,53 @@ function renderSidebar(book) {
     </aside>
   `;
 }
+function quizVerdict(question) {
+  if (!progress.quizSubmitted[question.id]) return null;
+  const selected = progress.quizSelections[question.id] || [];
+  if (!selected.length) return null;
+  const unverified = { kind: "unverified", text: "参考答案待核对，暂不判分。" };
+  if (question.answerOrigin && question.answerOrigin !== "source") return unverified;
+  let answer = String(question.answer || "").normalize("NFKC").trim().toUpperCase();
+  if (question.section === "判断题") {
+    if (["T", "TRUE", "正确", "对", "√", "✓"].includes(answer)) answer = "A";
+    if (["F", "FALSE", "错误", "错", "×", "✗"].includes(answer)) answer = "B";
+  }
+  answer = answer.replace(/[\s,，、;；]/g, "");
+  const labels = (question.options || []).map(o => String(o).normalize("NFKC").trim().match(/^([A-H])(?=[^A-Za-z]|$)/i)?.[1].toUpperCase());
+  const multi = /多选|多项/.test(question.section || "");
+  if (!/^[A-H]+$/.test(answer) || labels.some(l => !l) || new Set(labels).size !== labels.length ||
+      [...answer].some(l => !labels.includes(l)) || (!multi && answer.length !== 1) ||
+      selected.some(i => !Number.isInteger(i) || !labels[i])) return unverified;
+  const expected = [...new Set(answer)].sort().join("");
+  const actual = [...new Set(selected.map(i => labels[i]))].sort().join("");
+  return actual === expected ? { kind: "correct", text: "✓ 回答正确" }
+    : { kind: "incorrect", text: `✕ 回答错误。正确答案：${expected.split("").join("、")}` };
+}
+
+function quizFeedback(question) {
+  const verdict = quizVerdict(question);
+  return verdict ? `<p class="quiz-verdict ${verdict.kind}">${escapeHtml(verdict.text)}</p>` : "";
+}
+
+function syncQuizFeedback(question, card) {
+  const submitted = Boolean(progress.quizSubmitted[question.id]);
+  card.querySelector(".quiz-feedback").innerHTML = quizFeedback(question);
+  card.querySelector(".answer-box").hidden = !submitted;
+  const reveal = card.querySelector('[data-action="reveal-answer"]');
+  reveal.textContent = submitted ? "隐藏答案" : "显示答案";
+  reveal.setAttribute("aria-expanded", String(submitted));
+  const submit = card.querySelector('[data-action="submit-quiz-answer"]');
+  if (submit) submit.disabled = !(progress.quizSelections[question.id] || []).length;
+}
+
 function questionCard(question, index) {
   const status = progress.questions[question.id];
+  const selected = Array.isArray(progress.quizSelections[question.id]) ? progress.quizSelections[question.id] : [];
   const options = (question.options || [])
-    .map((option) => `<li>${escapeHtml(option)}</li>`)
+    .map((option, optionIndex) => `<li><button class="question-option${selected.includes(optionIndex) ? " selected" : ""}" type="button" data-action="select-option" data-question="${question.id}" data-option="${optionIndex}" aria-pressed="${selected.includes(optionIndex)}">${escapeHtml(option)}</button></li>`)
     .join("");
   const answerText = describeAnswer(question);
+  const submitted = Boolean(progress.quizSubmitted[question.id]);
   return `
     <article class="question-card ${status || ""} ${drillMode && index === drillIndex ? "drill-current" : ""}" data-question-card="${question.id}">
       <div class="question-head">
@@ -1282,13 +1351,15 @@ function questionCard(question, index) {
       </div>
       <p class="question-stem">${escapeHtml(question.stem)}</p>
       ${options ? `<ul class="option-list">${options}</ul>` : ""}
+      <div class="quiz-feedback" role="status" aria-live="polite">${quizFeedback(question)}</div>
       <div class="question-actions">
-        <button class="small-button primary" type="button" data-action="reveal-answer" data-question="${question.id}" aria-expanded="false">显示答案</button>
+        ${options && /多选|多项/.test(question.section || "") ? `<button class="small-button primary" type="button" data-action="submit-quiz-answer" data-question="${question.id}" ${selected.length ? "" : "disabled"}>提交答案</button>` : ""}
+        <button class="small-button primary" type="button" data-action="reveal-answer" data-question="${question.id}" aria-expanded="${submitted}">${submitted ? "隐藏答案" : "显示答案"}</button>
         <button class="small-button" type="button" data-action="mark-known" data-question="${question.id}">会了</button>
         <button class="small-button danger" type="button" data-action="mark-unknown" data-question="${question.id}">不会</button>
         <button class="small-button" type="button" data-action="ask-question" data-question="${question.id}">问 AI</button>
       </div>
-      <div class="answer-box" hidden>${answerText}</div>
+      <div class="answer-box" ${submitted ? "" : "hidden"}>${answerText}</div>
       <details class="raw-text">
         <summary>查看原文</summary>
         <pre>${escapeHtml(question.raw)}</pre>
@@ -1298,14 +1369,18 @@ function questionCard(question, index) {
 }
 
 function describeAnswer(question) {
-  const answer = question.answer;
-  if (!answer) return "未识别答案，请查看原文";
+  const answer = String(question.answer || "");
+  const origin = { source: "原文答案", inferred: "AI 推断 · 请核对", unknown: "答案待核对" }[question.answerOrigin];
+  const details = `${origin ? `<br><small>${origin}</small>` : ""}${question.explanation ? `<br>${escapeHtml(question.explanation)}` : ""}`;
+  if (!answer) return "未识别答案，请查看原文" + details;
   if (question.section === "判断题") {
-    return `答案：${answer} · ${answer === "T" ? "正确" : "错误"}`;
+    const result = ["A", "T", "正确", "对"].includes(answer) ? "正确" : ["B", "F", "错误", "错"].includes(answer) ? "错误" : "待核对";
+    return `答案：${escapeHtml(answer)} · ${result}${details}`;
   }
+  if (!(question.options || []).length) return `参考答案：${escapeHtml(answer)}${details}`;
   const picked = (question.options || []).filter((option) => answer.includes(option[0].toUpperCase()));
-  if (picked.length === 0) return `答案：${answer}（原 PDF 缺少该选项内容）`;
-  return `答案：${answer}<br>${picked.map((option) => `· ${escapeHtml(option)}`).join("<br>")}`;
+  if (picked.length === 0) return `答案：${escapeHtml(answer)}（原 PDF 缺少该选项内容）${details}`;
+  return `答案：${escapeHtml(answer)}<br>${picked.map((option) => `· ${escapeHtml(option)}`).join("<br>")}${details}`;
 }
 
 function renderWrongReview(book) {
@@ -1515,6 +1590,7 @@ function syncStickyHeights() {
 function renderBook(bookId, unitId, viewOptions = {}) {
   const book = books[bookId];
   if (!book) return;
+  resetChatForBook(bookId);
   const previousBookId = currentBookId;
   const previousUnitId = currentUnitId;
   captureSidebarScroll();
@@ -1669,6 +1745,8 @@ async function sendAI(rawText) {
   const input = document.querySelector("#ai-input");
   const sendButton = document.querySelector("#ai-send");
   if (!text || chatBusy || !currentBookId || !currentUnitId) return;
+  const controller = new AbortController();
+  chatController = controller;
   chatBusy = true;
   if (input) input.value = "";
   if (sendButton) sendButton.disabled = true;
@@ -1685,6 +1763,7 @@ async function sendAI(rawText) {
   try {
     const response = await fetch("/api/ask", {
       method: "POST",
+      signal: controller.signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         messages: [...recentMessages, { role: "user", content: text }],
@@ -1703,23 +1782,29 @@ async function sendAI(rawText) {
     const decoder = new TextDecoder();
     while (true) {
       const { value, done } = await reader.read();
+      if (chatController !== controller) return;
       if (done) break;
       answer += decoder.decode(value, { stream: true });
       assistantElement.innerHTML = renderMarkdown(answer);
       const container = document.querySelector("#ai-messages");
-      container.scrollTop = container.scrollHeight;
+      if (container) container.scrollTop = container.scrollHeight;
     }
-    chatMessages.push({ role: "user", content: text }, { role: "assistant", content: answer });
+    if (chatController === controller) chatMessages.push({ role: "user", content: text }, { role: "assistant", content: answer });
   } catch (error) {
+    if (controller.signal.aborted || chatController !== controller) return;
     assistantElement.classList.add("error");
     const needsKey = error.status === 503 || /API Key|还没有配置/.test(error.message);
     assistantElement.innerHTML = needsKey
       ? `AI 还不能用：${escapeHtml(error.message)}<button class="message-settings-link" type="button" data-action="open-settings">去设置 API Key</button>`
       : `AI 暂时不可用：${escapeHtml(error.message)}`;
   } finally {
-    chatBusy = false;
-    if (sendButton) sendButton.disabled = false;
-    if (input) input.focus();
+    if (chatController === controller) {
+      chatController = null;
+      chatBusy = false;
+      const activeButton = document.querySelector("#ai-send");
+      if (activeButton) activeButton.disabled = false;
+      document.querySelector("#ai-input")?.focus();
+    }
   }
 }
 
@@ -1850,7 +1935,7 @@ document.addEventListener("click", (event) => {
   if (action === "set-mode") {
     if (importState) {
       importState.mode = target.dataset.mode === "quiz" ? "quiz" : "learn";
-      if (importState.mode === "quiz") importState.smart = false;
+      if (importState.mode === "quiz") importState.smart = true;
       importState.error = "";
     }
     renderImportModal();
@@ -1860,7 +1945,7 @@ document.addEventListener("click", (event) => {
     if (!importState) return;
     const wantsSmart = target.dataset.smart === "1";
     if (wantsSmart && !appSettings.smart.hasKey) {
-      importState.smart = false;
+      importState.smart = importState.mode === "quiz";
       importState.error = "智能制作需要先在右上角「设置」里配置主 API，或单独配置智能拆卡 API。";
       renderImportModal();
       return;
@@ -1896,16 +1981,13 @@ document.addEventListener("click", (event) => {
     const unitId = target.dataset.unit;
     if (expandedUnits.has(unitId)) expandedUnits.delete(unitId);
     else expandedUnits.add(unitId);
-    const sidebar = document.querySelector(".chapter-sidebar");
-    if (sidebar && currentBookId) sidebar.outerHTML = renderSidebar(books[currentBookId]);
+    refreshSidebar(books[currentBookId]);
   } else if (action === "toc-expand-all") {
     getUnits(currentBookId).forEach((unit) => expandedUnits.add(unit.id));
-    const sidebar = document.querySelector(".chapter-sidebar");
-    if (sidebar) sidebar.outerHTML = renderSidebar(books[currentBookId]);
+    refreshSidebar(books[currentBookId]);
   } else if (action === "toc-collapse-all") {
     expandedUnits.clear();
-    const sidebar = document.querySelector(".chapter-sidebar");
-    if (sidebar) sidebar.outerHTML = renderSidebar(books[currentBookId]);
+    refreshSidebar(books[currentBookId]);
   } else if (action === "jump-heading") {
     jumpToHeading(target.dataset.book, target.dataset.unit, target.dataset.title, target.dataset.first);
   } else if (action === "map-jump") {
@@ -1948,6 +2030,30 @@ document.addEventListener("click", (event) => {
     progress.completed[currentBookId][currentUnitId] = !isCompleted(currentBookId, currentUnitId);
     saveProgress();
     rerenderCurrentUnit();
+  } else if (action === "select-option") {
+    const question = getUnits(currentBookId).flatMap(unit => unit.questions || []).find(q => q.id === target.dataset.question);
+    const optionIndex = Number(target.dataset.option);
+    if (!question || !Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex >= (question.options || []).length) return;
+    const previous = Array.isArray(progress.quizSelections[question.id]) ? progress.quizSelections[question.id] : [];
+    const selected = /多选|多项/.test(question.section || "")
+      ? previous.includes(optionIndex) ? previous.filter(i => i !== optionIndex) : [...previous, optionIndex]
+      : [optionIndex];
+    progress.quizSelections[question.id] = selected;
+    if (/多选|多项/.test(question.section || "")) delete progress.quizSubmitted[question.id];
+    else progress.quizSubmitted[question.id] = true;
+    saveProgress();
+    target.closest(".question-card").querySelectorAll(".question-option").forEach(button => {
+      const active = selected.includes(Number(button.dataset.option));
+      button.classList.toggle("selected", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    syncQuizFeedback(question, target.closest(".question-card"));
+  } else if (action === "submit-quiz-answer") {
+    const question = getUnits(currentBookId).flatMap(unit => unit.questions || []).find(q => q.id === target.dataset.question);
+    if (!question || !(progress.quizSelections[question.id] || []).length) return;
+    progress.quizSubmitted[question.id] = true;
+    saveProgress();
+    syncQuizFeedback(question, target.closest(".question-card"));
   } else if (action === "reveal-answer") {
     const card = target.closest(".question-card");
     const box = card?.querySelector(".answer-box");
@@ -2255,7 +2361,7 @@ function renderSettingsModal() {
             <p class="settings-note">兼容 DeepSeek、OpenAI 以及任何提供 <code>/chat/completions</code> 的服务。Base URL 可填 <code>https://api.deepseek.com</code> 或 <code>https://api.openai.com/v1</code>。</p>
           </section>
 
-          ${apiProviderCard("smart", "智能拆卡 API", "制作书籍时，用 AI 把章节拆成知识卡片。不设置就跟随主 API。")}
+          ${apiProviderCard("smart", "智能制作 / 拆卡 API", "用于自主分章、阅读分块、题库拆题与答案核对；已有书的卡片重做也使用这组配置。不设置就跟随主 API。")}
           ${apiProviderCard("diagram", "AI 图解 API", "生成流程图、概念关系图和时间轴。不设置就跟随主 API。")}
 
           <div class="settings-actions">
@@ -2387,8 +2493,8 @@ function toast(message, isError = false) {
 
 const IMPORT_ACCEPT = ".pdf,.docx,.epub,.txt,.md";
 const MODE_TEXT = {
-  learn: { name: "学习模式", hint: "按章节拆成「步骤导轨 + 要点卡片 + 图解」，适合教材、手册、长文档；扫描版 PDF 会自动 OCR 识别文字并重新排版。" },
-  quiz: { name: "刷题模式", hint: "自动切题、拆选项、认答案，做成可自测的题库。" },
+  learn: { name: "学习模式", hint: "按章节拆成「步骤导轨 + 要点卡片 + 图解」，适合教材、手册、长文档。智能制作 PDF 由视觉模型直接读页面；普通制作的扫描 PDF 使用本机 OCR。" },
+  quiz: { name: "刷题模式", hint: "AI 阅读原文，逐题拆分、整理选项并核对答案；区分原文答案、AI 推断与待核对。需要 API。" },
 };
 
 function openImport() {
@@ -2423,23 +2529,19 @@ function renderImportModal() {
     ? `<div class="import-quality">
         <div class="import-quality-head">
           <span>制作方式</span>
-          <small>刷题模式按题目自动切分</small>
+          <small>AI 逐题拆分并核对答案</small>
         </div>
         <div class="quality-choices">
-          <button class="quality-choice active" type="button" data-action="set-smart" data-smart="0">
-            <strong>普通制作</strong>
-            <span>自动切题、拆选项、认答案，适合题库。</span>
-          </button>
-          <button class="quality-choice" type="button" disabled>
-            <strong>智能制作 <em class="smart-badge">AI</em></strong>
-            <span>智能拆卡目前只用于学习模式。</span>
+          <button class="quality-choice active" type="button" data-action="set-smart" data-smart="1">
+            <strong>AI 拆题与答案核对 <em class="smart-badge">AI</em></strong>
+            <span>PDF 由视觉模型直接读页面，保留题目、选项和答案符号；不经过本机 OCR，需要支持图片输入的 API。官方 DeepSeek 的旧文本模型在识别时使用 deepseek-flash。原文无答案时标记 AI 推断或待核对；长题库会多次调用 API。</span>
           </button>
         </div>
       </div>`
     : `<div class="import-quality">
         <div class="import-quality-head">
           <span>制作方式</span>
-          <small>智能制作会逐节调用 AI</small>
+          <small>AI 通读全文，自主组织章节与阅读块</small>
         </div>
         <div class="quality-choices">
           <button class="quality-choice ${state.smart ? "" : "active"}" type="button" data-action="set-smart" data-smart="0">
@@ -2447,8 +2549,8 @@ function renderImportModal() {
             <span>按文档结构快速拆分，几秒完成。</span>
           </button>
           <button class="quality-choice ${state.smart ? "active" : ""} ${appSettings.smart.hasKey ? "" : "needs-key"}" type="button" data-action="set-smart" data-smart="1">
-            <strong>智能制作 <em class="smart-badge">AI</em></strong>
-            <span>AI 逐节提炼知识卡片，并给每张卡片找原文定位；较慢，需要 API Key。</span>
+            <strong>智能制作 · AI 自主分章 <em class="smart-badge">AI</em></strong>
+            <span>AI 通读资料后自主组织内容。PDF 直接发送页面图像给视觉模型，其他格式读取正文；需要支持图片输入的 API。官方 DeepSeek 的旧文本模型会在识别时使用 deepseek-flash。长书会多次调用，耗时和费用更高。</span>
           </button>
         </div>
         ${appSettings.smart.hasKey ? "" : '<p class="smart-key-note">还没有可用的拆卡 API。智能制作需要先在右上角「设置」里配置主 API，或单独配置智能拆卡 API。</p>'}
@@ -2457,8 +2559,8 @@ function renderImportModal() {
   if (state.busy) {
     body = `<div class="import-busy">
         <span class="spinner" aria-hidden="true"></span>
-        <strong>${state.smart ? "正在读文件并让 AI 拆卡片…" : "正在读这份文件…"}</strong>
-        <p>${escapeHtml(state.file ? state.file.name : "")} · ${state.smart ? "智能制作会逐节调用 AI，通常比普通制作慢，请保持窗口打开。" : `正在生成「${MODE_TEXT[state.mode].name}」的书，大文件可能要等十几秒。`}</p>
+        <strong>${state.smart ? (state.mode === "quiz" ? "AI 正在逐题拆分并核对答案…" : "AI 正在通读资料并规划章节、阅读块…") : "正在读这份文件…"}</strong>
+        <p>${escapeHtml(state.file ? state.file.name : "")} · ${state.smart ? (state.mode === "quiz" ? "长题库会分批阅读，再结合全文答案资料逐题核对；可能需要较长时间，请保持窗口打开。" : "长文会分批完整阅读，再统筹全书结构；可能需要较长时间，请保持窗口打开。失败会明确提示，不会冒充普通拆分成功。") : `正在生成「${MODE_TEXT[state.mode].name}」的书，大文件可能要等十几秒。`}${state.smart && state.file && /\.pdf$/i.test(state.file.name) ? " PDF 每页识别完成会自动保存；网络中断后再次制作同一文件，可复用已完成页面。" : ""}</p>
       </div>`;
   } else if (!state.file) {
     body = `<div class="drop-zone" id="drop-zone">
@@ -2534,6 +2636,7 @@ function renderImportModal() {
 async function submitImport() {
   const state = importState;
   if (!state || !state.file || state.busy) return;
+  if (state.mode === "quiz") state.smart = true;
   if (state.smart && !appSettings.smart.hasKey) {
     state.error = "智能制作需要先在右上角「设置」里配置主 API，或单独配置智能拆卡 API。";
     renderImportModal();
@@ -2564,7 +2667,7 @@ async function submitImport() {
     renderImportModal();
     renderHome();
     let message = `《${data.book.title}》已加入书架`;
-    if (smartRequested) message += smartCompleted ? " · AI 拆卡完成" : " · 已按普通方式完成";
+    if (smartRequested) message += smartCompleted ? (state.mode === "quiz" ? " · AI 拆题与答案核对完成" : " · AI 分章与内容分块完成") : " · 未完成 AI 制作";
     if (warnings.length) message += ` · ${warnings[0]}`;
     toast(message, smartRequested && !smartCompleted);
   } catch (error) {
@@ -2739,6 +2842,35 @@ function exportBook(id) {
   link.remove();
 }
 
+function clearBookProgress(book) {
+  const remainingUnits = Object.keys(books).filter((id) => id !== book.id).flatMap((id) => getUnits(id));
+  const retainedUnits = new Set(remainingUnits.map((unit) => unit.id));
+  const retainedQuestions = new Set(remainingUnits.flatMap((unit) => (unit.questions || []).map((question) => question.id)));
+  for (const unit of getUnits(book.id)) {
+    /* 兼容以前导入过的共享编号：别清掉另一本仍在使用的状态。 */
+    if (!retainedUnits.has(unit.id)) {
+      delete progress.steps[unit.id];
+      delete diagramCache[unit.id];
+    }
+    for (const question of unit.questions || []) {
+      if (!retainedQuestions.has(question.id)) {
+        delete progress.questions[question.id];
+        delete progress.quizSelections[question.id];
+        delete progress.quizSubmitted[question.id];
+      }
+    }
+  }
+  delete progress.completed[book.id];
+  delete progress.lastUnit[book.id];
+  for (const collection of [progress.favorites, progress.bookmarks]) {
+    for (const [key, value] of Object.entries(collection || {})) {
+      if (value?.bookId === book.id || key.startsWith(`${book.id}::`)) delete collection[key];
+    }
+  }
+  saveProgress();
+  saveDiagrams();
+}
+
 async function deleteBook(id) {
   const book = books[id];
   if (!book || book.builtin) return;
@@ -2747,6 +2879,7 @@ async function deleteBook(id) {
     const response = await fetch(`/api/book/${encodeURIComponent(id)}`, { method: "DELETE" });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || "删除失败");
+    clearBookProgress(book);
     delete books[id];
     delete bookUnits[id];
     delete toc[id];

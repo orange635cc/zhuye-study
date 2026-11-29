@@ -42,6 +42,7 @@ else console.log("· 本地没有 electron zip 缓存，将尝试联网下载");
 
 /* 3. 清掉旧 dist */
 const dist = path.join(root, "dist");
+if (path.dirname(dist) !== root || path.basename(dist) !== "dist") fail("打包输出目录校验失败");
 if (fs.existsSync(dist)) {
   console.log("· 清理旧 dist …");
   fs.rmSync(dist, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
@@ -53,9 +54,11 @@ const args = [
   "--platform=win32", "--arch=x64",
   "--out=dist", "--overwrite", "--no-asar",
   "--icon=electron/icon.ico",
-  "--ignore=^/dist", "--ignore=^/node_modules", "--ignore=^/_shots",
+  "--ignore=^/dist", "--ignore=^/_shots",
   "--ignore=^/userdata", "--ignore=\\.bak$",
-  "--ignore=^/tools", "--ignore=^/electron/icon.png", "--ignore=\\.log$"
+  "--ignore=^/tools/(?!win-ocr\\.ps1$)", "--ignore=^/electron/icon.png", "--ignore=\\.log$",
+  "--ignore=^/\\.env(?:\\.|$)", "--ignore=(?:^|/)(?:API\\.txt|api\\.txt|settings\\.json|secrets)(?:$|/)",
+  "--ignore=\\.(?:key|pem)$"
 ];
 if (zipDir) args.push("--electron-zip-dir=" + zipDir);
 const packager = path.join(root, "node_modules", "@electron", "packager", "bin", "electron-packager.js");
@@ -71,11 +74,19 @@ const pairs = [
   "public/style.css",
   "public/index.html",
   "public/data/toc.json",
+  "public/data/agent.json",
   "public/data/military.json",
+  "public/data/military-2026.pdf",
   "public/vendor/mermaid.min.js",
   "server.js",
   "src/extract.js",
+  "src/ocr.js",
+  "tools/win-ocr.ps1",
   "src/build-book.js",
+  "src/ai-book.js",
+  "src/ai-quiz.js",
+  "src/vision.js",
+  "src/ai-retry.js",
   "src/build-quiz.js",
   "src/zip.js",
   "electron/main.js"

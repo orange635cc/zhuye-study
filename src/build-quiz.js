@@ -196,13 +196,16 @@ function parseQuestions(blocks) {
   let current = null;
   let sectionHint = "";
   let lastNumber = 0;
+  let numberingGroup = 0;
   const flush = () => {
     if (!current) return;
     const parsed = parseQuestion(current.lines, current.number, current.sectionHint);
     parsed._start = current.start;
     parsed._end = current.end;
     parsed._page = current.page;
+    parsed._numberingGroup = numberingGroup;
     questions.push(parsed);
+    current = null;
     current = null;
   };
   for (let index = 0; index < blocks.length; index += 1) {
@@ -211,8 +214,10 @@ function parseQuestions(blocks) {
     if (!text) continue;
     const sectionMatch = text.match(SECTION_LINE) || text.match(SECTION_LINE2);
     if (sectionMatch && text.length <= 30) {
+      flush();
+      numberingGroup += 1;
+      lastNumber = 0;
       sectionHint = /多项|多选/.test(sectionMatch[1] || sectionMatch[0]) ? "多选题" : /判断/.test(sectionMatch[1] || sectionMatch[0]) ? "判断题" : /单项|单选/.test(sectionMatch[1] || sectionMatch[0]) ? "单选题" : sectionHint;
-      if (current) current.lines.push(text);
       continue;
     }
     const match = text.match(QUESTION_START);
@@ -288,8 +293,9 @@ function buildQuizBook(extract, meta) {
   const perUnit = meta.perUnit || 30;
   const units = [];
   const missing = [];
+  const questionIds = new Set();
   for (let i = 1; i < questions.length; i += 1) {
-    if (questions[i].number !== questions[i - 1].number + 1) {
+    if (questions[i]._numberingGroup === questions[i - 1]._numberingGroup && questions[i].number !== questions[i - 1].number + 1) {
       for (let n = questions[i - 1].number + 1; n < questions[i].number; n += 1) missing.push(n);
     }
   }
@@ -304,13 +310,21 @@ function buildQuizBook(extract, meta) {
       delete question._start;
       delete question._end;
       delete question._page;
+      delete question._numberingGroup;
     }
     units.push({
       id: `${bookId}-unit-${order}`,
       title: `第 ${order} 组：${kinds.join(" + ")} ${first}–${last} 题`,
       pageStart: pageStartOf(slice),
       content: "",
-      questions: slice.map((question) => ({ ...question, id: `${bookId}-question-${question.number}` })),
+      questions: slice.map((question) => {
+        const base = `${bookId}-question-${question.number}`;
+        let id = base;
+        let suffix = 2;
+        while (questionIds.has(id)) id = `${base}-${suffix++}`;
+        questionIds.add(id);
+        return { ...question, id };
+      }),
     });
   }
   const group = {
